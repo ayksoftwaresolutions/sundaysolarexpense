@@ -67,9 +67,12 @@
           <p class="field-error" id="unlock-error" hidden></p>
           <button class="btn-primary" type="submit">Unlock</button>
         </form>
+        <p class="unlock-alt">
+          <a href="#/chirala">Chirala F-zone consumers</a> (no passphrase)
+        </p>
       </div>
     </section>
-  `,document.querySelector(`#unlock-form`).addEventListener(`submit`,async e=>{e.preventDefault();let t=e.target,n=new FormData(t).get(`pass`)?.toString().trim()||``,r=document.querySelector(`#unlock-error`),i=t.querySelector(`button`);if(n){i.disabled=!0,r.hidden=!0;try{await s(n),D(n),q()}catch(e){r.textContent=e.message||`Could not unlock.`,r.hidden=!1,i.disabled=!1}}})}function L(e){return`
+  `,document.querySelector(`#unlock-form`).addEventListener(`submit`,async e=>{e.preventDefault();let t=e.target,n=new FormData(t).get(`pass`)?.toString().trim()||``,r=document.querySelector(`#unlock-error`),i=t.querySelector(`button`);if(n){i.disabled=!0,r.hidden=!0;try{await s(n),D(n),location.hash&&location.hash!==`#/`&&location.hash!==`#`||(location.hash=`#/all`),q()}catch(e){r.textContent=e.message||`Could not unlock.`,r.hidden=!1,i.disabled=!1}}})}function L(e){return`
     <nav class="app-section-nav" aria-label="App sections">
       <a class="nav-tab ${e.type===`all`||e.type===`person`?`is-active`:``}" href="#/all">Expenses</a>
       <a class="nav-tab ${e.type===`chirala`?`is-active`:``}" href="#/chirala">Chirala F-zone</a>
@@ -145,7 +148,7 @@
     </div>
     ${z(o,`No expenses yet.`)}
     ${l}
-  `,document.querySelector(`#filter-person`)?.addEventListener(`change`,()=>{B()})}async function V(){g=await s(T()),B()}function H(){let e=document.querySelector(`#expense-form`),n=document.querySelector(`#receipt-preview`),r=e.querySelector(`input[name="receipt"]`);r.addEventListener(`change`,async()=>{_=null,n.classList.remove(`is-visible`),n.removeAttribute(`src`);let e=r.files?.[0];if(e)try{_=await i(e),n.src=_.previewUrl,n.classList.add(`is-visible`)}catch(e){O(e.message||`Could not process image.`,`error`),r.value=``}}),e.addEventListener(`submit`,async r=>{r.preventDefault();let i=document.querySelector(`#submit-btn`),a=new FormData(e),o=a.get(`person`)?.toString()||``,s=Number(a.get(`amount`)),l=a.get(`date`)?.toString()||``,u=a.get(`note`)?.toString().trim()||``;if(!t.includes(o))O(`Pick a team member from the list.`,`error`);else if(!(s>0))O(`Amount must be greater than zero.`,`error`);else if(!l)O(`Date is required.`,`error`);else{i.disabled=!0;try{await c(T(),{id:C(),person:o,amount:s,date:l,note:u,receiptBase64:_?.base64||``,receiptMimeType:_?.mimeType||``,receiptFileName:_?.fileName||``}),e.reset(),e.querySelector(`input[name="date"]`).value=S(),_=null,n.classList.remove(`is-visible`),n.removeAttribute(`src`),O(`Expense saved.`,`ok`),await V()}catch(e){O(e.message||`Could not save expense.`,`error`)}finally{i.disabled=!1}}})}function U(){document.querySelector(`#lock-btn`)?.addEventListener(`click`,()=>{E(),I()})}function W(){h.innerHTML=`
+  `,document.querySelector(`#filter-person`)?.addEventListener(`change`,()=>{B()})}async function V(){g=await s(T()),B()}function H(){let e=document.querySelector(`#expense-form`),n=document.querySelector(`#receipt-preview`),r=e.querySelector(`input[name="receipt"]`);r.addEventListener(`change`,async()=>{_=null,n.classList.remove(`is-visible`),n.removeAttribute(`src`);let e=r.files?.[0];if(e)try{_=await i(e),n.src=_.previewUrl,n.classList.add(`is-visible`)}catch(e){O(e.message||`Could not process image.`,`error`),r.value=``}}),e.addEventListener(`submit`,async r=>{r.preventDefault();let i=document.querySelector(`#submit-btn`),a=new FormData(e),o=a.get(`person`)?.toString()||``,s=Number(a.get(`amount`)),l=a.get(`date`)?.toString()||``,u=a.get(`note`)?.toString().trim()||``;if(!t.includes(o))O(`Pick a team member from the list.`,`error`);else if(!(s>0))O(`Amount must be greater than zero.`,`error`);else if(!l)O(`Date is required.`,`error`);else{i.disabled=!0;try{await c(T(),{id:C(),person:o,amount:s,date:l,note:u,receiptBase64:_?.base64||``,receiptMimeType:_?.mimeType||``,receiptFileName:_?.fileName||``}),e.reset(),e.querySelector(`input[name="date"]`).value=S(),_=null,n.classList.remove(`is-visible`),n.removeAttribute(`src`),O(`Expense saved.`,`ok`),await V()}catch(e){O(e.message||`Could not save expense.`,`error`)}finally{i.disabled=!1}}})}function U(){document.querySelector(`#lock-btn`)?.addEventListener(`click`,()=>{E();let e=M();e.type===`chirala`?(y=e,G()):I()})}function W(){return w()&&!!T()}function G(){h.innerHTML=`
     <div class="app-shell app-shell-wide">
       <header class="app-header">
         <div>
@@ -156,14 +159,14 @@
           <h1>Chirala F-zone</h1>
           <p class="tagline">Consumer list for D1 Chirala F-zone. Search, sort, and page through the full roster.</p>
         </div>
-        <button type="button" class="btn-ghost" id="lock-btn">Lock</button>
+        ${W()?`<button type="button" class="btn-ghost" id="lock-btn">Lock</button>`:``}
       </header>
 
       ${L(y)}
 
       <div id="chirala-root"></div>
     </div>
-  `,U(),b.renderInto(document.querySelector(`#chirala-root`))}function G(){h.innerHTML=`
+  `,U(),b.renderInto(document.querySelector(`#chirala-root`))}function K(){h.innerHTML=`
     <div class="app-shell">
       <header class="app-header">
         <div>
@@ -223,4 +226,4 @@
         <p class="empty-state">Loading…</p>
       </section>
     </div>
-  `,U(),H(),B(),V().catch(e=>{O(e.message||`Could not load expenses.`,`error`),B()})}function K(){y=M(),y.type===`chirala`?W():G()}function q(){K()}window.addEventListener(`hashchange`,()=>{if(!w()||!T())return;let e=M(),t=y.type===`chirala`,n=e.type===`chirala`;if(y=e,t!==n){K();return}if(n){b.renderInto(document.querySelector(`#chirala-root`));return}let r=document.querySelector(`.app-section-nav`);r&&(r.outerHTML=L(y)),B()}),w()&&T()?(location.hash||(location.hash=`#/all`),K()):(E(),I());
+  `,U(),H(),B(),V().catch(e=>{O(e.message||`Could not load expenses.`,`error`),B()})}function q(){y=M(),y.type===`chirala`?G():W()?K():(E(),I())}window.addEventListener(`hashchange`,()=>{let e=M(),t=y.type===`chirala`,n=e.type===`chirala`;if(y=e,n){G();return}if(!W()){E(),I();return}if(t){K();return}let r=document.querySelector(`.app-section-nav`);r&&(r.outerHTML=L(y)),B()}),y=M(),y.type===`chirala`?G():W()?(location.hash||(location.hash=`#/all`),q()):(E(),I());
