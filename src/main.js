@@ -176,6 +176,9 @@ function renderUnlock() {
           <p class="field-error" id="unlock-error" hidden></p>
           <button class="btn-primary" type="submit">Unlock</button>
         </form>
+        <p class="unlock-alt">
+          <a href="#/chirala">Chirala F-zone consumers</a> (no passphrase)
+        </p>
       </div>
     </section>
   `
@@ -194,7 +197,10 @@ function renderUnlock() {
     try {
       await listExpenses(pass)
       unlockSession(pass)
-      renderApp()
+      if (!location.hash || location.hash === '#/' || location.hash === '#') {
+        location.hash = '#/all'
+      }
+      renderRoutedApp()
     } catch (ex) {
       err.textContent = ex.message || 'Could not unlock.'
       err.hidden = false
@@ -445,11 +451,25 @@ function wireExpenseForm() {
 function wireLockButton() {
   document.querySelector('#lock-btn')?.addEventListener('click', () => {
     lockSession()
+    const view = parseHash()
+    if (view.type === 'chirala') {
+      currentView = view
+      renderChiralaApp()
+      return
+    }
     renderUnlock()
   })
 }
 
+function sessionReady() {
+  return isUnlocked() && Boolean(getPass())
+}
+
 function renderChiralaApp() {
+  const lockBtn = sessionReady()
+    ? `<button type="button" class="btn-ghost" id="lock-btn">Lock</button>`
+    : ''
+
   app.innerHTML = `
     <div class="app-shell app-shell-wide">
       <header class="app-header">
@@ -461,7 +481,7 @@ function renderChiralaApp() {
           <h1>Chirala F-zone</h1>
           <p class="tagline">Consumer list for D1 Chirala F-zone. Search, sort, and page through the full roster.</p>
         </div>
-        <button type="button" class="btn-ghost" id="lock-btn">Lock</button>
+        ${lockBtn}
       </header>
 
       ${appSectionNavHtml(currentView)}
@@ -551,9 +571,14 @@ function renderRoutedApp() {
   currentView = parseHash()
   if (currentView.type === 'chirala') {
     renderChiralaApp()
-  } else {
-    renderExpenseApp()
+    return
   }
+  if (!sessionReady()) {
+    lockSession()
+    renderUnlock()
+    return
+  }
+  renderExpenseApp()
 }
 
 /** @deprecated use renderRoutedApp — kept name for unlock success callback */
@@ -562,19 +587,27 @@ function renderApp() {
 }
 
 window.addEventListener('hashchange', () => {
-  if (!isUnlocked() || !getPass()) return
   const next = parseHash()
   const wasChirala = currentView.type === 'chirala'
   const isChirala = next.type === 'chirala'
   currentView = next
-  if (wasChirala !== isChirala) {
-    renderRoutedApp()
-    return
-  }
+
   if (isChirala) {
-    chirala.renderInto(document.querySelector('#chirala-root'))
+    renderChiralaApp()
     return
   }
+
+  if (!sessionReady()) {
+    lockSession()
+    renderUnlock()
+    return
+  }
+
+  if (wasChirala) {
+    renderExpenseApp()
+    return
+  }
+
   // Stay on expenses: refresh section nav active state + person panels
   const sectionHost = document.querySelector('.app-section-nav')
   if (sectionHost) {
@@ -583,7 +616,10 @@ window.addEventListener('hashchange', () => {
   renderViewPanels()
 })
 
-if (isUnlocked() && getPass()) {
+currentView = parseHash()
+if (currentView.type === 'chirala') {
+  renderChiralaApp()
+} else if (sessionReady()) {
   if (!location.hash) location.hash = '#/all'
   renderRoutedApp()
 } else {
