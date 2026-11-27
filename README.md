@@ -134,9 +134,9 @@ Add `noindex` is already in `index.html`.
 
 1. **Unlock** — user enters passphrase; frontend calls `GET ?action=list&pass=…`. On success, a session flag + passphrase are stored in `sessionStorage` (client convenience only; Apps Script re-checks every request).
 2. **Add expense** — always visible on every view. Person (dropdown of four), amount, date, optional note, optional receipt photo. If provided, image is compressed client-side (~1600px, JPEG ~0.8), then `POST` JSON with base64 receipt.
-3. **Views (hash nav)** — tabs at the top:
-   - **All expenses** (`#/all`) — full list, overall total, optional quick filter, per-person breakdown
-   - **Yashwanth / Sandeep / Ashok / Ramesh** (`#/person/Name`) — that person’s expenses and their total only
+3. **Views (hash nav)** — section tabs at the top:
+   - **Expenses** (`#/all`) — full list, overall total, optional quick filter, per-person breakdown; person tabs `#/person/Name`
+   - **Chirala F-zone** (`#/chirala` or `#/consumers`) — searchable / sortable / paginated D1 consumer roster (static JSON)
 
 Edits/deletes: do them in the Sheet for v1 (not in the website).
 

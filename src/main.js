@@ -7,12 +7,21 @@ import {
 } from './config.js'
 import { compressImage } from './compress.js'
 import { listExpenses, createExpense } from './api.js'
+import { createChiralaController } from './chirala.js'
 
 const app = document.querySelector('#app')
 let expenses = []
 let compressedReceipt = null
 let toastTimer = null
 let currentView = { type: 'all' }
+const chirala = createChiralaController({
+  escapeHtml: (s) =>
+    String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;'),
+})
 
 function formatMoney(n) {
   const num = Number(n) || 0
@@ -97,10 +106,13 @@ function personHash(name) {
   return `#/person/${encodeURIComponent(name)}`
 }
 
-/** Parse location.hash → { type: 'all' } | { type: 'person', person } */
+/** Parse location.hash → { type: 'all' } | { type: 'person', person } | { type: 'chirala' } */
 function parseHash() {
   const raw = (location.hash || '#/all').replace(/^#/, '')
   const parts = raw.split('/').filter(Boolean)
+  if (parts[0] === 'chirala' || parts[0] === 'consumers') {
+    return { type: 'chirala' }
+  }
   if (parts[0] === 'person' && parts[1]) {
     const person = decodeURIComponent(parts.slice(1).join('/'))
     if (TEAM_NAMES.includes(person)) {
@@ -112,14 +124,16 @@ function parseHash() {
 
 function setHash(view) {
   const next =
-    view.type === 'person' && view.person
-      ? personHash(view.person)
-      : '#/all'
+    view.type === 'chirala'
+      ? '#/chirala'
+      : view.type === 'person' && view.person
+        ? personHash(view.person)
+        : '#/all'
   if (location.hash !== next) {
     location.hash = next
   } else {
     currentView = view
-    renderViewPanels()
+    renderRoutedApp()
   }
 }
 
@@ -187,6 +201,18 @@ function renderUnlock() {
       btn.disabled = false
     }
   })
+}
+
+function appSectionNavHtml(view) {
+  const expensesActive =
+    view.type === 'all' || view.type === 'person' ? 'is-active' : ''
+  const chiralaActive = view.type === 'chirala' ? 'is-active' : ''
+  return `
+    <nav class="app-section-nav" aria-label="App sections">
+      <a class="nav-tab ${expensesActive}" href="#/all">Expenses</a>
+      <a class="nav-tab ${chiralaActive}" href="#/chirala">Chirala F-zone</a>
+    </nav>
+  `
 }
 
 function navHtml(view) {
@@ -416,9 +442,39 @@ function wireExpenseForm() {
   })
 }
 
-function renderApp() {
-  currentView = parseHash()
+function wireLockButton() {
+  document.querySelector('#lock-btn')?.addEventListener('click', () => {
+    lockSession()
+    renderUnlock()
+  })
+}
 
+function renderChiralaApp() {
+  app.innerHTML = `
+    <div class="app-shell app-shell-wide">
+      <header class="app-header">
+        <div>
+          <div class="brand-mark">
+            <span class="brand-sun" aria-hidden="true"></span>
+            <span class="brand-name">Sunday Solar</span>
+          </div>
+          <h1>Chirala F-zone</h1>
+          <p class="tagline">Consumer list for D1 Chirala F-zone. Search, sort, and page through the full roster.</p>
+        </div>
+        <button type="button" class="btn-ghost" id="lock-btn">Lock</button>
+      </header>
+
+      ${appSectionNavHtml(currentView)}
+
+      <div id="chirala-root"></div>
+    </div>
+  `
+
+  wireLockButton()
+  chirala.renderInto(document.querySelector('#chirala-root'))
+}
+
+function renderExpenseApp() {
   app.innerHTML = `
     <div class="app-shell">
       <header class="app-header">
@@ -432,6 +488,8 @@ function renderApp() {
         </div>
         <button type="button" class="btn-ghost" id="lock-btn">Lock</button>
       </header>
+
+      ${appSectionNavHtml(currentView)}
 
       <div id="view-nav-host"></div>
 
@@ -479,11 +537,7 @@ function renderApp() {
     </div>
   `
 
-  document.querySelector('#lock-btn').addEventListener('click', () => {
-    lockSession()
-    renderUnlock()
-  })
-
+  wireLockButton()
   wireExpenseForm()
   renderViewPanels()
 
@@ -493,15 +547,45 @@ function renderApp() {
   })
 }
 
+function renderRoutedApp() {
+  currentView = parseHash()
+  if (currentView.type === 'chirala') {
+    renderChiralaApp()
+  } else {
+    renderExpenseApp()
+  }
+}
+
+/** @deprecated use renderRoutedApp — kept name for unlock success callback */
+function renderApp() {
+  renderRoutedApp()
+}
+
 window.addEventListener('hashchange', () => {
   if (!isUnlocked() || !getPass()) return
-  currentView = parseHash()
+  const next = parseHash()
+  const wasChirala = currentView.type === 'chirala'
+  const isChirala = next.type === 'chirala'
+  currentView = next
+  if (wasChirala !== isChirala) {
+    renderRoutedApp()
+    return
+  }
+  if (isChirala) {
+    chirala.renderInto(document.querySelector('#chirala-root'))
+    return
+  }
+  // Stay on expenses: refresh section nav active state + person panels
+  const sectionHost = document.querySelector('.app-section-nav')
+  if (sectionHost) {
+    sectionHost.outerHTML = appSectionNavHtml(currentView)
+  }
   renderViewPanels()
 })
 
 if (isUnlocked() && getPass()) {
   if (!location.hash) location.hash = '#/all'
-  renderApp()
+  renderRoutedApp()
 } else {
   lockSession()
   renderUnlock()
