@@ -136,7 +136,10 @@ Add `noindex` is already in `index.html`.
 2. **Add expense** — always visible on every view. Person (dropdown of four), amount, date, optional note, optional receipt photo. If provided, image is compressed client-side (~1600px, JPEG ~0.8), then `POST` JSON with base64 receipt.
 3. **Views (hash nav)** — section tabs at the top:
    - **Expenses** (`#/all`) — full list, overall total, optional quick filter, per-person breakdown; person tabs `#/person/Name`
-   - **Chirala F-zone** (`#/chirala` or `#/consumers`) — searchable / sortable / paginated D1 consumer roster (static JSON; **no passphrase** — open within the Pages URL). Expenses still require unlock.
+   - **Chirala F-zone** (`#/chirala` or `#/consumers`) — searchable / sortable / paginated D1 consumer roster (static JSON; **no passphrase**)
+   - **Ramesh Registered** (`#/ramesh` or `#/registered`) — D1 Chirala registered list (static JSON; **no passphrase**)
+
+   Expenses still require unlock.
 
 Edits/deletes: do them in the Sheet for v1 (not in the website).
 

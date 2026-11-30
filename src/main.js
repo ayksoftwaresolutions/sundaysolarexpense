@@ -8,20 +8,28 @@ import {
 import { compressImage } from './compress.js'
 import { listExpenses, createExpense } from './api.js'
 import { createChiralaController } from './chirala.js'
+import { createRameshController } from './ramesh.js'
 
 const app = document.querySelector('#app')
 let expenses = []
 let compressedReceipt = null
 let toastTimer = null
 let currentView = { type: 'all' }
-const chirala = createChiralaController({
-  escapeHtml: (s) =>
-    String(s)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;'),
-})
+
+function escapeHtmlInline(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+const chirala = createChiralaController({ escapeHtml: escapeHtmlInline })
+const ramesh = createRameshController({ escapeHtml: escapeHtmlInline })
+
+function isPublicListView(view = currentView) {
+  return view.type === 'chirala' || view.type === 'ramesh'
+}
 
 function formatMoney(n) {
   const num = Number(n) || 0
@@ -106,12 +114,15 @@ function personHash(name) {
   return `#/person/${encodeURIComponent(name)}`
 }
 
-/** Parse location.hash → { type: 'all' } | { type: 'person', person } | { type: 'chirala' } */
+/** Parse location.hash → { type: 'all' } | { type: 'person', person } | { type: 'chirala' } | { type: 'ramesh' } */
 function parseHash() {
   const raw = (location.hash || '#/all').replace(/^#/, '')
   const parts = raw.split('/').filter(Boolean)
   if (parts[0] === 'chirala' || parts[0] === 'consumers') {
     return { type: 'chirala' }
+  }
+  if (parts[0] === 'ramesh' || parts[0] === 'registered') {
+    return { type: 'ramesh' }
   }
   if (parts[0] === 'person' && parts[1]) {
     const person = decodeURIComponent(parts.slice(1).join('/'))
@@ -126,9 +137,11 @@ function setHash(view) {
   const next =
     view.type === 'chirala'
       ? '#/chirala'
-      : view.type === 'person' && view.person
-        ? personHash(view.person)
-        : '#/all'
+      : view.type === 'ramesh'
+        ? '#/ramesh'
+        : view.type === 'person' && view.person
+          ? personHash(view.person)
+          : '#/all'
   if (location.hash !== next) {
     location.hash = next
   } else {
@@ -177,7 +190,10 @@ function renderUnlock() {
           <button class="btn-primary" type="submit">Unlock</button>
         </form>
         <p class="unlock-alt">
-          <a href="#/chirala">Chirala F-zone consumers</a> (no passphrase)
+          Public lists (no passphrase):
+          <a href="#/chirala">Chirala F-zone</a>
+          ·
+          <a href="#/ramesh">Ramesh Registered</a>
         </p>
       </div>
     </section>
@@ -213,10 +229,12 @@ function appSectionNavHtml(view) {
   const expensesActive =
     view.type === 'all' || view.type === 'person' ? 'is-active' : ''
   const chiralaActive = view.type === 'chirala' ? 'is-active' : ''
+  const rameshActive = view.type === 'ramesh' ? 'is-active' : ''
   return `
     <nav class="app-section-nav" aria-label="App sections">
       <a class="nav-tab ${expensesActive}" href="#/all">Expenses</a>
       <a class="nav-tab ${chiralaActive}" href="#/chirala">Chirala F-zone</a>
+      <a class="nav-tab ${rameshActive}" href="#/ramesh">Ramesh Registered</a>
     </nav>
   `
 }
@@ -452,9 +470,9 @@ function wireLockButton() {
   document.querySelector('#lock-btn')?.addEventListener('click', () => {
     lockSession()
     const view = parseHash()
-    if (view.type === 'chirala') {
+    if (isPublicListView(view)) {
       currentView = view
-      renderChiralaApp()
+      renderPublicListApp(view)
       return
     }
     renderUnlock()
@@ -465,10 +483,17 @@ function sessionReady() {
   return isUnlocked() && Boolean(getPass())
 }
 
-function renderChiralaApp() {
+function renderPublicListApp(view = currentView) {
   const lockBtn = sessionReady()
     ? `<button type="button" class="btn-ghost" id="lock-btn">Lock</button>`
     : ''
+
+  const isRamesh = view.type === 'ramesh'
+  const title = isRamesh ? 'Ramesh Registered' : 'Chirala F-zone'
+  const tagline = isRamesh
+    ? 'D1 Chirala registered consumer list. Search, sort, and page through the roster.'
+    : 'Consumer list for D1 Chirala F-zone. Search, sort, and page through the full roster.'
+  const rootId = isRamesh ? 'ramesh-root' : 'chirala-root'
 
   app.innerHTML = `
     <div class="app-shell app-shell-wide">
@@ -478,20 +503,32 @@ function renderChiralaApp() {
             <span class="brand-sun" aria-hidden="true"></span>
             <span class="brand-name">Sunday Solar</span>
           </div>
-          <h1>Chirala F-zone</h1>
-          <p class="tagline">Consumer list for D1 Chirala F-zone. Search, sort, and page through the full roster.</p>
+          <h1>${title}</h1>
+          <p class="tagline">${tagline}</p>
         </div>
         ${lockBtn}
       </header>
 
-      ${appSectionNavHtml(currentView)}
+      ${appSectionNavHtml(view)}
 
-      <div id="chirala-root"></div>
+      <div id="${rootId}"></div>
     </div>
   `
 
   wireLockButton()
-  chirala.renderInto(document.querySelector('#chirala-root'))
+  if (isRamesh) {
+    ramesh.renderInto(document.querySelector('#ramesh-root'))
+  } else {
+    chirala.renderInto(document.querySelector('#chirala-root'))
+  }
+}
+
+function renderChiralaApp() {
+  renderPublicListApp({ type: 'chirala' })
+}
+
+function renderRameshApp() {
+  renderPublicListApp({ type: 'ramesh' })
 }
 
 function renderExpenseApp() {
@@ -569,8 +606,8 @@ function renderExpenseApp() {
 
 function renderRoutedApp() {
   currentView = parseHash()
-  if (currentView.type === 'chirala') {
-    renderChiralaApp()
+  if (isPublicListView(currentView)) {
+    renderPublicListApp(currentView)
     return
   }
   if (!sessionReady()) {
@@ -588,12 +625,12 @@ function renderApp() {
 
 window.addEventListener('hashchange', () => {
   const next = parseHash()
-  const wasChirala = currentView.type === 'chirala'
-  const isChirala = next.type === 'chirala'
+  const wasPublic = isPublicListView(currentView)
+  const isPublic = isPublicListView(next)
   currentView = next
 
-  if (isChirala) {
-    renderChiralaApp()
+  if (isPublic) {
+    renderPublicListApp(next)
     return
   }
 
@@ -603,7 +640,7 @@ window.addEventListener('hashchange', () => {
     return
   }
 
-  if (wasChirala) {
+  if (wasPublic) {
     renderExpenseApp()
     return
   }
@@ -617,8 +654,8 @@ window.addEventListener('hashchange', () => {
 })
 
 currentView = parseHash()
-if (currentView.type === 'chirala') {
-  renderChiralaApp()
+if (isPublicListView(currentView)) {
+  renderPublicListApp(currentView)
 } else if (sessionReady()) {
   if (!location.hash) location.hash = '#/all'
   renderRoutedApp()
