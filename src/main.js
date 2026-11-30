@@ -121,7 +121,11 @@ function parseHash() {
   if (parts[0] === 'chirala' || parts[0] === 'consumers') {
     return { type: 'chirala' }
   }
-  if (parts[0] === 'ramesh' || parts[0] === 'registered') {
+  if (
+    parts[0] === 'ramesh' ||
+    parts[0] === 'registered' ||
+    parts[0] === 'installation'
+  ) {
     return { type: 'ramesh' }
   }
   if (parts[0] === 'person' && parts[1]) {
@@ -193,7 +197,7 @@ function renderUnlock() {
           Public lists (no passphrase):
           <a href="#/chirala">Chirala F-zone</a>
           ·
-          <a href="#/ramesh">Ramesh Registered</a>
+          <a href="#/ramesh">Installation List Chirala</a>
         </p>
       </div>
     </section>
@@ -234,7 +238,7 @@ function appSectionNavHtml(view) {
     <nav class="app-section-nav" aria-label="App sections">
       <a class="nav-tab ${expensesActive}" href="#/all">Expenses</a>
       <a class="nav-tab ${chiralaActive}" href="#/chirala">Chirala F-zone</a>
-      <a class="nav-tab ${rameshActive}" href="#/ramesh">Ramesh Registered</a>
+      <a class="nav-tab ${rameshActive}" href="#/ramesh">Installation List Chirala</a>
     </nav>
   `
 }
@@ -489,9 +493,9 @@ function renderPublicListApp(view = currentView) {
     : ''
 
   const isRamesh = view.type === 'ramesh'
-  const title = isRamesh ? 'Ramesh Registered' : 'Chirala F-zone'
+  const title = isRamesh ? 'Installation List Chirala' : 'Chirala F-zone'
   const tagline = isRamesh
-    ? 'D1 Chirala registered consumer list. Search, sort, and page through the roster.'
+    ? 'D1 Chirala installation / registered consumer list. Search, sort, and page through the roster.'
     : 'Consumer list for D1 Chirala F-zone. Search, sort, and page through the full roster.'
   const rootId = isRamesh ? 'ramesh-root' : 'chirala-root'
 

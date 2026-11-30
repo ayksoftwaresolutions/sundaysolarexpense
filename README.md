@@ -137,7 +137,7 @@ Add `noindex` is already in `index.html`.
 3. **Views (hash nav)** — section tabs at the top:
    - **Expenses** (`#/all`) — full list, overall total, optional quick filter, per-person breakdown; person tabs `#/person/Name`
    - **Chirala F-zone** (`#/chirala` or `#/consumers`) — searchable / sortable / paginated D1 consumer roster (static JSON; **no passphrase**)
-   - **Ramesh Registered** (`#/ramesh` or `#/registered`) — D1 Chirala registered list (static JSON; **no passphrase**)
+   - **Installation List Chirala** (`#/ramesh`, `#/registered`, or `#/installation`) — D1 Chirala installation / registered list (static JSON; **no passphrase**)
 
    Expenses still require unlock.
 

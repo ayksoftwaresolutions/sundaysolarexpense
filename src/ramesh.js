@@ -127,8 +127,8 @@ export function createRameshController(deps) {
 
     root.innerHTML = `
       <section class="panel chirala-panel" aria-labelledby="ramesh-heading">
-        <h2 id="ramesh-heading">Ramesh Registered — D1 Chirala</h2>
-        <p class="hint">Registered consumer list (${RAMESH_ROW_COUNT} rows). Search any column, sort by header, paginate results.</p>
+        <h2 id="ramesh-heading">Installation List Chirala</h2>
+        <p class="hint">D1 Chirala installation list (${RAMESH_ROW_COUNT} rows). Search any column, sort by header, paginate results.</p>
 
         <div class="list-toolbar chirala-toolbar">
           <label class="chirala-search">
