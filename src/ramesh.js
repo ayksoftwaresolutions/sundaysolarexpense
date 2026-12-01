@@ -1,4 +1,5 @@
 import rameshData from './data/ramesh-registered-chirala.json'
+import acceptedData from './data/ramesh-accepted-consumer-numbers.json'
 
 const COLUMNS = [
   { key: 'consumerNumber', label: 'Consumer Number', numeric: false },
@@ -6,23 +7,45 @@ const COLUMNS = [
   { key: 'mobileNo', label: 'Mobile No.', numeric: false },
   { key: 'subDivisionName', label: 'Sub Division Name', numeric: false },
   { key: 'villageName', label: 'Village Name', numeric: false },
+  { key: 'accepted', label: 'Accepted', numeric: false },
   { key: 'remarks', label: 'Remarks', numeric: false },
 ]
 
 const PAGE_SIZES = [25, 50]
 
+function normalizeConsumerNumber(value) {
+  return String(value || '')
+    .trim()
+    .replace(/\s+/g, '')
+}
+
+const ACCEPTED_SET = new Set(
+  (Array.isArray(acceptedData.consumerNumbers)
+    ? acceptedData.consumerNumbers
+    : []
+  ).map(normalizeConsumerNumber).filter(Boolean),
+)
+
 const ALL_ROWS = (Array.isArray(rameshData.rows) ? rameshData.rows : []).map(
-  (r) => ({
-    consumerNumber: r['Consumer Number'] ?? '',
-    consumerName: r['Consumer Name'] ?? '',
-    mobileNo: r['Mobile No.'] ?? '',
-    subDivisionName: r['Sub Division Name'] ?? '',
-    villageName: r['Village Name'] ?? '',
-    remarks: r['Remarks'] ?? '',
-  }),
+  (r) => {
+    const consumerNumber = r['Consumer Number'] ?? ''
+    const isAccepted = ACCEPTED_SET.has(normalizeConsumerNumber(consumerNumber))
+    return {
+      consumerNumber,
+      consumerName: r['Consumer Name'] ?? '',
+      mobileNo: r['Mobile No.'] ?? '',
+      subDivisionName: r['Sub Division Name'] ?? '',
+      villageName: r['Village Name'] ?? '',
+      accepted: isAccepted ? 'Yes' : '',
+      remarks: r['Remarks'] ?? '',
+    }
+  },
 )
 
 export const RAMESH_ROW_COUNT = ALL_ROWS.length
+export const RAMESH_ACCEPTED_LISTED = ACCEPTED_SET.size
+export const RAMESH_ACCEPTED_MATCHED = ALL_ROWS.filter((r) => r.accepted === 'Yes')
+  .length
 
 /**
  * @param {{ escapeHtml: (s: string) => string }} deps
@@ -51,6 +74,11 @@ export function createRameshController(deps) {
     const col = COLUMNS.find((c) => c.key === sortKey) || COLUMNS[0]
     const dir = sortDir === 'desc' ? -1 : 1
     rows = rows.slice().sort((a, b) => {
+      if (col.key === 'accepted') {
+        const av = a.accepted === 'Yes' ? 1 : 0
+        const bv = b.accepted === 'Yes' ? 1 : 0
+        return (av - bv) * dir
+      }
       const av = a[col.key]
       const bv = b[col.key]
       return (
@@ -115,6 +143,7 @@ export function createRameshController(deps) {
         <td class="mono">${escapeHtml(String(r.mobileNo ?? ''))}</td>
         <td>${escapeHtml(String(r.subDivisionName ?? ''))}</td>
         <td>${escapeHtml(String(r.villageName ?? ''))}</td>
+        <td>${escapeHtml(String(r.accepted || '—'))}</td>
         <td>${escapeHtml(String(r.remarks ?? '') || '—')}</td>
       </tr>`,
             )
@@ -128,7 +157,7 @@ export function createRameshController(deps) {
     root.innerHTML = `
       <section class="panel chirala-panel" aria-labelledby="ramesh-heading">
         <h2 id="ramesh-heading">Installation List Chirala</h2>
-        <p class="hint">D1 Chirala installation list (${RAMESH_ROW_COUNT} rows). Search any column, sort by header, paginate results.</p>
+        <p class="hint">D1 Chirala installation list (${RAMESH_ROW_COUNT} rows; ${RAMESH_ACCEPTED_MATCHED} accepted). Search any column, sort by header, paginate results.</p>
 
         <div class="list-toolbar chirala-toolbar">
           <label class="chirala-search">
