@@ -44,6 +44,9 @@ var CHIRALA_HEADERS = [
   'address',
   'mobile',
   'date',
+  'location',
+  'lat',
+  'lng',
 ]
 
 function jsonOut_(obj) {
@@ -229,7 +232,8 @@ function listChiralaCompleted_() {
  * {
  *   action: 'chiralaRegister',
  *   id, slNo, name, signeeName, customerNumber,
- *   aadhaar, caste, address, mobile, date
+ *   aadhaar, caste, address, mobile, date,
+ *   location, lat, lng
  * }
  */
 function doPost(e) {
@@ -317,6 +321,9 @@ function createChiralaRegistration_(body) {
     .trim()
     .replace(/\s+/g, '')
   var date = String(body.date || '').trim()
+  var location = String(body.location || '').trim()
+  var lat = String(body.lat || '').trim()
+  var lng = String(body.lng || '').trim()
 
   if (!id) throw new Error('id is required.')
   if (!customerNumber) throw new Error('Customer Number is required.')
@@ -371,6 +378,9 @@ function createChiralaRegistration_(body) {
     address,
     mobile,
     date,
+    location,
+    lat,
+    lng,
   ])
 
   return { ok: true, id: id, customerNumber: customerNumber }

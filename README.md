@@ -35,11 +35,13 @@ Sign in as **`sundaypowerprojectspvt@gmail.com`** for all of the following.
 |---|---|---|---|---|---|---|---|
 | id | createdAt | person | amount | date | note | receiptFileId | receiptUrl |
 
-4. Add a second tab named **`ChiralaRegistrations`** (Apps Script will create it if missing). Header row `A1:K1`:
+4. Add a second tab named **`ChiralaRegistrations`** (Apps Script will create it if missing). Header row `A1:N1`:
 
-| A | B | C | D | E | F | G | H | I | J | K |
-|---|---|---|---|---|---|---|---|---|---|---|
-| id | createdAt | slNo | name | signeeName | customerNumber | aadhaar | caste | address | mobile | date |
+| A | B | C | D | E | F | G | H | I | J | K | L | M | N |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| id | createdAt | slNo | name | signeeName | customerNumber | aadhaar | caste | address | mobile | date | location | lat | lng |
+
+If the tab already exists without `location` / `lat` / `lng`, add those three headers in `L1:N1` (or redeploy Apps Script so `ensureHeaders_` rewrites the header row).
 
 5. Copy the **Spreadsheet ID** from the URL:  
    `https://docs.google.com/spreadsheets/d/`**`SHEET_ID`**`/edit`
@@ -79,7 +81,7 @@ After every future change to `Code.gs`, deploy a **new version** (Manage deploym
 | Method | Action | Purpose |
 |--------|--------|---------|
 | `GET` | `?action=chiralaCompleted` | Returns `{ ok, consumerNumbers: string[] }` from the **ChiralaRegistrations** tab |
-| `POST` | JSON `{ action: 'chiralaRegister', id, slNo, name, signeeName, customerNumber, aadhaar, caste, address, mobile, date }` | Appends a registration row (idempotent on `id` or existing `customerNumber`) |
+| `POST` | JSON `{ action: 'chiralaRegister', id, slNo, name, signeeName, customerNumber, aadhaar, caste, address, mobile, date, location, lat, lng }` | Appends a registration row (idempotent on `id` or existing `customerNumber`). `location` / `lat` / `lng` are optional. |
 
 Expenses still use `GET ?action=list&pass=…` and passphrase-gated `POST`.
 
@@ -152,7 +154,7 @@ Add `noindex` is already in `index.html`.
 3. **Views (hash nav)** — section tabs at the top:
    - **Expenses** (`#/all`) — full list, overall total, optional quick filter, per-person breakdown; person tabs `#/person/Name`
    - **Chirala F-zone** (`#/chirala` or `#/consumers`) — searchable / sortable / paginated D1 consumer roster (static JSON; **no passphrase**). **Status** column shows **Completed** when that consumer number exists in **ChiralaRegistrations** (loaded via Apps Script `chiralaCompleted`).
-   - **Chirala form** (`#/chirala-form`) — public registration form. Customer Number looks up Name + Sl No from the F-zone JSON; submit appends to **ChiralaRegistrations**.
+   - **Chirala form** (`#/chirala-form`) — public registration form. Customer Number looks up Name + Sl No from the F-zone JSON; **Use current location** fills lat/lng (optional reverse-geocode text); editable location text if GPS is denied; submit appends to **ChiralaRegistrations**.
    - **Installation List Chirala** (`#/ramesh`, `#/registered`, or `#/installation`) — D1 Chirala installation / registered list (static JSON; **no passphrase**)
 
    Expenses still require unlock.
@@ -171,8 +173,9 @@ While signed into the owner account’s Sheet/Drive:
 - [ ] List filter + totals match the Sheet.
 - [ ] Receipt link opens the photo.
 - [ ] Open `#/chirala-form` without passphrase; enter a known Customer Number → Name + Sl No auto-fill.
-- [ ] Submit registration → new row on **ChiralaRegistrations**; `#/chirala` shows **Completed** for that consumer (hard-refresh if needed).
-- [ ] After updating `Code.gs`, deploy **New version** on the same web app URL.
+- [ ] Tap **Use current location** → lat/lng fill (and location text if empty); or type location when GPS denied.
+- [ ] Submit registration → new row on **ChiralaRegistrations** including `location` / `lat` / `lng`; `#/chirala` shows **Completed** for that consumer (hard-refresh if needed).
+- [ ] After updating `Code.gs`, deploy **New version** on the same web app URL (required for location columns and Chirala endpoints).
 
 ---
 

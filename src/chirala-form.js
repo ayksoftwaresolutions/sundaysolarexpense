@@ -19,6 +19,53 @@ function uuid() {
   })
 }
 
+function formatCoord(n) {
+  const num = Number(n)
+  if (!Number.isFinite(num)) return ''
+  return num.toFixed(6)
+}
+
+/** Free client-side reverse geocode (BigDataCloud). Falls back to coords text. */
+async function reverseGeocodeLabel(lat, lng) {
+  const fallback = `${formatCoord(lat)}, ${formatCoord(lng)}`
+  try {
+    const url = new URL(
+      'https://api.bigdatacloud.net/data/reverse-geocode-client',
+    )
+    url.searchParams.set('latitude', String(lat))
+    url.searchParams.set('longitude', String(lng))
+    url.searchParams.set('localityLanguage', 'en')
+    const res = await fetch(url.toString())
+    if (!res.ok) return fallback
+    const data = await res.json()
+    const parts = [
+      data.locality || data.city || '',
+      data.principalSubdivision || '',
+      data.countryName || '',
+    ]
+      .map((p) => String(p || '').trim())
+      .filter(Boolean)
+    const label = parts.join(', ')
+    return label || data.localityInfo?.informative?.[0]?.name || fallback
+  } catch {
+    return fallback
+  }
+}
+
+function getPosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error('Geolocation is not supported in this browser.'))
+      return
+    }
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: true,
+      timeout: 20000,
+      maximumAge: 60000,
+    })
+  })
+}
+
 /**
  * @param {{
  *   escapeHtml: (s: string) => string
@@ -107,6 +154,32 @@ export function createChiralaFormController(deps) {
               Address
               <textarea name="address" required maxlength="800" rows="3"></textarea>
             </label>
+            <div class="full location-block">
+              <div class="location-head">
+                <span class="location-label">Current location</span>
+                <button type="button" class="btn-ghost" id="chirala-geo-btn">Use current location</button>
+              </div>
+              <label class="location-text-label">
+                Location text <span style="font-weight:400;color:var(--ink-muted)">(optional — type if GPS denied)</span>
+                <textarea
+                  name="location"
+                  maxlength="500"
+                  rows="2"
+                  placeholder="Village / landmark, or use GPS button"
+                ></textarea>
+              </label>
+              <div class="location-coords">
+                <label>
+                  Lat
+                  <input type="text" name="lat" inputmode="decimal" autocomplete="off" placeholder="—" />
+                </label>
+                <label>
+                  Lng
+                  <input type="text" name="lng" inputmode="decimal" autocomplete="off" placeholder="—" />
+                </label>
+              </div>
+              <p class="lookup-hint" id="chirala-geo-hint" hidden></p>
+            </div>
             <label>
               Mobile Number
               <input type="tel" name="mobile" inputmode="tel" required autocomplete="tel" />
@@ -126,14 +199,63 @@ export function createChiralaFormController(deps) {
 
     const form = root.querySelector('#chirala-reg-form')
     const customerInput = form.querySelector('[name="customerNumber"]')
+    const geoBtn = root.querySelector('#chirala-geo-btn')
+    const geoHint = root.querySelector('#chirala-geo-hint')
 
     const runLookup = () => applyLookup(form)
     customerInput?.addEventListener('blur', runLookup)
     customerInput?.addEventListener('change', runLookup)
     customerInput?.addEventListener('input', () => {
-      // Debounced light lookup while typing longer numbers
       const v = String(customerInput.value || '').replace(/\s+/g, '')
       if (v.length >= 10) applyLookup(form)
+    })
+
+    geoBtn?.addEventListener('click', async () => {
+      geoBtn.disabled = true
+      if (geoHint) {
+        geoHint.hidden = false
+        geoHint.classList.remove('is-miss')
+        geoHint.textContent = 'Getting location…'
+      }
+      try {
+        const pos = await getPosition()
+        const lat = formatCoord(pos.coords.latitude)
+        const lng = formatCoord(pos.coords.longitude)
+        form.querySelector('[name="lat"]').value = lat
+        form.querySelector('[name="lng"]').value = lng
+
+        const locationInput = form.querySelector('[name="location"]')
+        const label = await reverseGeocodeLabel(lat, lng)
+        // Fill location text only when empty so typed overrides stay
+        if (locationInput && !String(locationInput.value || '').trim()) {
+          locationInput.value = label
+        }
+
+        if (geoHint) {
+          geoHint.textContent = `GPS captured (${lat}, ${lng}). You can edit the location text.`
+          geoHint.classList.remove('is-miss')
+        }
+        showToast('Location filled from GPS.', 'ok')
+      } catch (ex) {
+        const code = ex && typeof ex.code === 'number' ? ex.code : null
+        let message = ex.message || 'Could not get location.'
+        if (code === 1) {
+          message =
+            'Location permission denied — type the location text instead.'
+        } else if (code === 2) {
+          message = 'Location unavailable — type the location text instead.'
+        } else if (code === 3) {
+          message = 'Location timed out — try again or type the location.'
+        }
+        if (geoHint) {
+          geoHint.textContent = message
+          geoHint.classList.add('is-miss')
+          geoHint.hidden = false
+        }
+        showToast(message, 'error')
+      } finally {
+        geoBtn.disabled = false
+      }
     })
 
     form.addEventListener('submit', async (e) => {
@@ -153,6 +275,9 @@ export function createChiralaFormController(deps) {
         aadhaar: String(fd.get('aadhaar') || '').trim(),
         caste: String(fd.get('caste') || '').trim(),
         address: String(fd.get('address') || '').trim(),
+        location: String(fd.get('location') || '').trim(),
+        lat: String(fd.get('lat') || '').trim(),
+        lng: String(fd.get('lng') || '').trim(),
         mobile: String(fd.get('mobile') || '').trim(),
         date: String(fd.get('date') || '').trim(),
       }
@@ -185,6 +310,11 @@ export function createChiralaFormController(deps) {
         if (hint) {
           hint.hidden = true
           hint.textContent = ''
+        }
+        if (geoHint) {
+          geoHint.hidden = true
+          geoHint.textContent = ''
+          geoHint.classList.remove('is-miss')
         }
         const msg = result.duplicate
           ? 'Already registered — marked Completed.'
