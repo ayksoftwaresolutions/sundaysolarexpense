@@ -678,9 +678,26 @@ a.receipt-link {
   gap: 0.55rem;
 }
 
+.location-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.location-actions .btn-ghost:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .location-label {
   font-size: 0.88rem;
   font-weight: 600;
+}
+
+.location-note {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--ink-muted);
 }
 
 .location-text-label {

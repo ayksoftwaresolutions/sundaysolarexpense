@@ -25,6 +25,18 @@ function formatCoord(n) {
   return num.toFixed(6)
 }
 
+function parseCoordPair(latRaw, lngRaw) {
+  const lat = Number(String(latRaw || '').trim())
+  const lng = Number(String(lngRaw || '').trim())
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null
+  return { lat, lng }
+}
+
+function mapsUrlFor(lat, lng) {
+  return `https://www.google.com/maps?q=${encodeURIComponent(`${lat},${lng}`)}`
+}
+
 /** Free client-side reverse geocode (BigDataCloud). Falls back to coords text. */
 async function reverseGeocodeLabel(lat, lng) {
   const fallback = `${formatCoord(lat)}, ${formatCoord(lng)}`
@@ -157,8 +169,12 @@ export function createChiralaFormController(deps) {
             <div class="full location-block">
               <div class="location-head">
                 <span class="location-label">Current location</span>
-                <button type="button" class="btn-ghost" id="chirala-geo-btn">Use current location</button>
+                <div class="location-actions">
+                  <button type="button" class="btn-ghost" id="chirala-geo-btn">Use current location</button>
+                  <button type="button" class="btn-ghost" id="chirala-maps-btn" disabled title="Needs lat and lng">Open in Maps</button>
+                </div>
               </div>
+              <p class="location-note">Use GPS or type lat/lng, then Open in Maps to verify the pin in a new tab.</p>
               <label class="location-text-label">
                 Location text <span style="font-weight:400;color:var(--ink-muted)">(optional — type if GPS denied)</span>
                 <textarea
@@ -200,7 +216,19 @@ export function createChiralaFormController(deps) {
     const form = root.querySelector('#chirala-reg-form')
     const customerInput = form.querySelector('[name="customerNumber"]')
     const geoBtn = root.querySelector('#chirala-geo-btn')
+    const mapsBtn = root.querySelector('#chirala-maps-btn')
     const geoHint = root.querySelector('#chirala-geo-hint')
+    const latInput = form.querySelector('[name="lat"]')
+    const lngInput = form.querySelector('[name="lng"]')
+
+    function syncMapsButton() {
+      const pair = parseCoordPair(latInput?.value, lngInput?.value)
+      if (!mapsBtn) return
+      mapsBtn.disabled = !pair
+      mapsBtn.title = pair
+        ? 'Open this pin in Google Maps'
+        : 'Needs valid lat and lng'
+    }
 
     const runLookup = () => applyLookup(form)
     customerInput?.addEventListener('blur', runLookup)
@@ -208,6 +236,21 @@ export function createChiralaFormController(deps) {
     customerInput?.addEventListener('input', () => {
       const v = String(customerInput.value || '').replace(/\s+/g, '')
       if (v.length >= 10) applyLookup(form)
+    })
+
+    latInput?.addEventListener('input', syncMapsButton)
+    lngInput?.addEventListener('input', syncMapsButton)
+    latInput?.addEventListener('change', syncMapsButton)
+    lngInput?.addEventListener('change', syncMapsButton)
+    syncMapsButton()
+
+    mapsBtn?.addEventListener('click', () => {
+      const pair = parseCoordPair(latInput?.value, lngInput?.value)
+      if (!pair) {
+        showToast('Enter lat and lng first (or use GPS).', 'error')
+        return
+      }
+      window.open(mapsUrlFor(pair.lat, pair.lng), '_blank', 'noopener,noreferrer')
     })
 
     geoBtn?.addEventListener('click', async () => {
@@ -223,6 +266,7 @@ export function createChiralaFormController(deps) {
         const lng = formatCoord(pos.coords.longitude)
         form.querySelector('[name="lat"]').value = lat
         form.querySelector('[name="lng"]').value = lng
+        syncMapsButton()
 
         const locationInput = form.querySelector('[name="location"]')
         const label = await reverseGeocodeLabel(lat, lng)
@@ -232,7 +276,7 @@ export function createChiralaFormController(deps) {
         }
 
         if (geoHint) {
-          geoHint.textContent = `GPS captured (${lat}, ${lng}). You can edit the location text.`
+          geoHint.textContent = `GPS captured (${lat}, ${lng}). Open in Maps to verify the pin, or edit the text.`
           geoHint.classList.remove('is-miss')
         }
         showToast('Location filled from GPS.', 'ok')
@@ -306,6 +350,7 @@ export function createChiralaFormController(deps) {
         rememberLocalCompleted(payload.customerNumber)
         form.reset()
         form.querySelector('[name="date"]').value = todayISO()
+        syncMapsButton()
         const hint = form.querySelector('#chirala-lookup-hint')
         if (hint) {
           hint.hidden = true
