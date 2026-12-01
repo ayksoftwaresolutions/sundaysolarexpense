@@ -661,6 +661,21 @@ a.receipt-link {
   margin-top: 0.75rem;
 }
 
+.customer-picker {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.customer-picker-note {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+
+.customer-picker select {
+  max-width: 100%;
+}
+
 .location-block {
   display: grid;
   gap: 0.75rem;
