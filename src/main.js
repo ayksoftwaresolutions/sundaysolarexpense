@@ -8,6 +8,7 @@ import {
 import { compressImage } from './compress.js'
 import { listExpenses, createExpense } from './api.js'
 import { createChiralaController } from './chirala.js'
+import { createChiralaFormController } from './chirala-form.js'
 import { createRameshController } from './ramesh.js'
 
 const app = document.querySelector('#app')
@@ -26,9 +27,24 @@ function escapeHtmlInline(s) {
 
 const chirala = createChiralaController({ escapeHtml: escapeHtmlInline })
 const ramesh = createRameshController({ escapeHtml: escapeHtmlInline })
+let chiralaForm = null
+
+function getChiralaForm() {
+  if (!chiralaForm) {
+    chiralaForm = createChiralaFormController({
+      escapeHtml: escapeHtmlInline,
+      showToast,
+    })
+  }
+  return chiralaForm
+}
 
 function isPublicListView(view = currentView) {
-  return view.type === 'chirala' || view.type === 'ramesh'
+  return (
+    view.type === 'chirala' ||
+    view.type === 'ramesh' ||
+    view.type === 'chiralaForm'
+  )
 }
 
 function formatMoney(n) {
@@ -114,10 +130,17 @@ function personHash(name) {
   return `#/person/${encodeURIComponent(name)}`
 }
 
-/** Parse location.hash → { type: 'all' } | { type: 'person', person } | { type: 'chirala' } | { type: 'ramesh' } */
+/** Parse location.hash → { type: 'all' } | { type: 'person', person } | { type: 'chirala' } | { type: 'chiralaForm' } | { type: 'ramesh' } */
 function parseHash() {
   const raw = (location.hash || '#/all').replace(/^#/, '')
   const parts = raw.split('/').filter(Boolean)
+  if (
+    parts[0] === 'chirala-form' ||
+    parts[0] === 'chiralaform' ||
+    (parts[0] === 'chirala' && parts[1] === 'form')
+  ) {
+    return { type: 'chiralaForm' }
+  }
   if (parts[0] === 'chirala' || parts[0] === 'consumers') {
     return { type: 'chirala' }
   }
@@ -139,13 +162,15 @@ function parseHash() {
 
 function setHash(view) {
   const next =
-    view.type === 'chirala'
-      ? '#/chirala'
-      : view.type === 'ramesh'
-        ? '#/ramesh'
-        : view.type === 'person' && view.person
-          ? personHash(view.person)
-          : '#/all'
+    view.type === 'chiralaForm'
+      ? '#/chirala-form'
+      : view.type === 'chirala'
+        ? '#/chirala'
+        : view.type === 'ramesh'
+          ? '#/ramesh'
+          : view.type === 'person' && view.person
+            ? personHash(view.person)
+            : '#/all'
   if (location.hash !== next) {
     location.hash = next
   } else {
@@ -194,8 +219,10 @@ function renderUnlock() {
           <button class="btn-primary" type="submit">Unlock</button>
         </form>
         <p class="unlock-alt">
-          Public lists (no passphrase):
+          Public (no passphrase):
           <a href="#/chirala">Chirala F-zone</a>
+          ·
+          <a href="#/chirala-form">Chirala form</a>
           ·
           <a href="#/ramesh">Installation List Chirala</a>
         </p>
@@ -233,11 +260,13 @@ function appSectionNavHtml(view) {
   const expensesActive =
     view.type === 'all' || view.type === 'person' ? 'is-active' : ''
   const chiralaActive = view.type === 'chirala' ? 'is-active' : ''
+  const chiralaFormActive = view.type === 'chiralaForm' ? 'is-active' : ''
   const rameshActive = view.type === 'ramesh' ? 'is-active' : ''
   return `
     <nav class="app-section-nav" aria-label="App sections">
       <a class="nav-tab ${expensesActive}" href="#/all">Expenses</a>
       <a class="nav-tab ${chiralaActive}" href="#/chirala">Chirala F-zone</a>
+      <a class="nav-tab ${chiralaFormActive}" href="#/chirala-form">Chirala form</a>
       <a class="nav-tab ${rameshActive}" href="#/ramesh">Installation List Chirala</a>
     </nav>
   `
@@ -493,14 +522,26 @@ function renderPublicListApp(view = currentView) {
     : ''
 
   const isRamesh = view.type === 'ramesh'
-  const title = isRamesh ? 'Installation List Chirala' : 'Chirala F-zone'
-  const tagline = isRamesh
-    ? 'D1 Chirala installation / registered consumer list. Search, sort, and page through the roster.'
-    : 'Consumer list for D1 Chirala F-zone. Search, sort, and page through the full roster.'
-  const rootId = isRamesh ? 'ramesh-root' : 'chirala-root'
+  const isForm = view.type === 'chiralaForm'
+  const title = isForm
+    ? 'Chirala registration'
+    : isRamesh
+      ? 'Installation List Chirala'
+      : 'Chirala F-zone'
+  const tagline = isForm
+    ? 'Register a Chirala F-zone consumer. Submissions go to the Google Sheet and mark the row Completed.'
+    : isRamesh
+      ? 'D1 Chirala installation / registered consumer list. Search, sort, and page through the roster.'
+      : 'Consumer list for D1 Chirala F-zone. Search, sort, and page through the full roster. Completed status syncs from the Sheet.'
+  const rootId = isForm
+    ? 'chirala-form-root'
+    : isRamesh
+      ? 'ramesh-root'
+      : 'chirala-root'
+  const shellClass = isForm ? 'app-shell' : 'app-shell app-shell-wide'
 
   app.innerHTML = `
-    <div class="app-shell app-shell-wide">
+    <div class="${shellClass}">
       <header class="app-header">
         <div>
           <div class="brand-mark">
@@ -520,7 +561,9 @@ function renderPublicListApp(view = currentView) {
   `
 
   wireLockButton()
-  if (isRamesh) {
+  if (isForm) {
+    getChiralaForm().renderInto(document.querySelector('#chirala-form-root'))
+  } else if (isRamesh) {
     ramesh.renderInto(document.querySelector('#ramesh-root'))
   } else {
     chirala.renderInto(document.querySelector('#chirala-root'))

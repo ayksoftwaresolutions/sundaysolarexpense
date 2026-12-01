@@ -1,18 +1,22 @@
 /**
- * Sunday Solar — Expense Tracker (Apps Script)
+ * Sunday Solar — Expense Tracker + Chirala Registrations (Apps Script)
  *
  * Paste into the Apps Script project attached to the Spreadsheet owned by
  * sundaypowerprojectspvt@gmail.com.
  *
  * Script Properties (Project Settings → Script properties):
- *   EXPENSE_PASS  — shared team passphrase
+ *   EXPENSE_PASS  — shared team passphrase (expenses only)
  *   SHEET_ID      — Spreadsheet ID (from the Sheet URL)
  *   FOLDER_ID     — Drive folder ID for receipts
+ *
+ * Tabs:
+ *   Expenses              — company expenses (passphrase-gated)
+ *   ChiralaRegistrations  — public Chirala form submissions (no passphrase)
  *
  * Deploy → New deployment → Web app
  *   Execute as: Me
  *   Who has access: Anyone
- * After each code change, deploy a NEW version.
+ * After each code change, deploy a NEW version (same URL if editing deployment).
  */
 
 var SHEET_NAME = 'Expenses'
@@ -25,6 +29,21 @@ var HEADERS = [
   'note',
   'receiptFileId',
   'receiptUrl',
+]
+
+var CHIRALA_SHEET_NAME = 'ChiralaRegistrations'
+var CHIRALA_HEADERS = [
+  'id',
+  'createdAt',
+  'slNo',
+  'name',
+  'signeeName',
+  'customerNumber',
+  'aadhaar',
+  'caste',
+  'address',
+  'mobile',
+  'date',
 ]
 
 function jsonOut_(obj) {
@@ -48,28 +67,42 @@ function checkPass_(pass) {
   }
 }
 
+function getSpreadsheet_() {
+  return SpreadsheetApp.openById(getProp_('SHEET_ID'))
+}
+
 function getSheet_() {
-  var ss = SpreadsheetApp.openById(getProp_('SHEET_ID'))
+  var ss = getSpreadsheet_()
   var sheet = ss.getSheetByName(SHEET_NAME)
   if (!sheet) {
     sheet = ss.insertSheet(SHEET_NAME)
   }
-  ensureHeaders_(sheet)
+  ensureHeaders_(sheet, HEADERS)
   return sheet
 }
 
-function ensureHeaders_(sheet) {
-  var lastCol = Math.max(sheet.getLastColumn(), HEADERS.length)
+function getChiralaSheet_() {
+  var ss = getSpreadsheet_()
+  var sheet = ss.getSheetByName(CHIRALA_SHEET_NAME)
+  if (!sheet) {
+    sheet = ss.insertSheet(CHIRALA_SHEET_NAME)
+  }
+  ensureHeaders_(sheet, CHIRALA_HEADERS)
+  return sheet
+}
+
+function ensureHeaders_(sheet, headers) {
+  var lastCol = Math.max(sheet.getLastColumn(), headers.length)
   var existing = sheet.getRange(1, 1, 1, lastCol).getValues()[0]
   var needs = false
-  for (var i = 0; i < HEADERS.length; i++) {
-    if (String(existing[i] || '') !== HEADERS[i]) {
+  for (var i = 0; i < headers.length; i++) {
+    if (String(existing[i] || '') !== headers[i]) {
       needs = true
       break
     }
   }
   if (needs || sheet.getLastRow() === 0) {
-    sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS])
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers])
   }
 }
 
@@ -84,14 +117,27 @@ function parseBody_(e) {
   }
 }
 
+function normalizeCustomerNumber_(v) {
+  return String(v || '')
+    .trim()
+    .replace(/\s+/g, '')
+}
+
 /**
- * GET ?action=list&pass=...
- * Returns { ok: true, rows: [...] }
+ * GET:
+ *   ?action=list&pass=...                 — expenses (passphrase)
+ *   ?action=chiralaCompleted              — public completed Chirala consumer numbers
+ * Returns { ok: true, ... }
  */
 function doGet(e) {
   try {
     e = e || { parameter: {} }
     var action = (e.parameter && e.parameter.action) || 'list'
+
+    if (action === 'chiralaCompleted') {
+      return jsonOut_(listChiralaCompleted_())
+    }
+
     var pass = (e.parameter && e.parameter.pass) || ''
     checkPass_(pass)
 
@@ -140,16 +186,61 @@ function formatDate_(v) {
   return String(v || '')
 }
 
+function listChiralaCompleted_() {
+  var sheet = getChiralaSheet_()
+  var values = sheet.getDataRange().getValues()
+  var consumerNumbers = []
+  var seen = {}
+
+  if (values.length <= 1) {
+    return { ok: true, consumerNumbers: [] }
+  }
+
+  var headers = values[0]
+  var customerIdx = -1
+  for (var h = 0; h < headers.length; h++) {
+    if (String(headers[h]) === 'customerNumber') {
+      customerIdx = h
+      break
+    }
+  }
+  if (customerIdx < 0) customerIdx = 5
+
+  for (var r = 1; r < values.length; r++) {
+    var num = normalizeCustomerNumber_(values[r][customerIdx])
+    if (!num || seen[num]) continue
+    seen[num] = true
+    consumerNumbers.push(num)
+  }
+
+  return { ok: true, consumerNumbers: consumerNumbers }
+}
+
 /**
  * POST JSON body:
+ *
+ * Expenses (passphrase required):
  * {
  *   pass, id, person, amount, date, note,
  *   receiptBase64, receiptMimeType, receiptFileName
+ * }
+ *
+ * Chirala registration (public, no passphrase):
+ * {
+ *   action: 'chiralaRegister',
+ *   id, slNo, name, signeeName, customerNumber,
+ *   aadhaar, caste, address, mobile, date
  * }
  */
 function doPost(e) {
   try {
     var body = parseBody_(e)
+    var action = String(body.action || '').trim()
+
+    if (action === 'chiralaRegister') {
+      return jsonOut_(createChiralaRegistration_(body))
+    }
+
     checkPass_(body.pass)
 
     var id = String(body.id || '').trim()
@@ -209,4 +300,78 @@ function doPost(e) {
   } catch (err) {
     return jsonOut_({ ok: false, error: String(err.message || err) })
   }
+}
+
+function createChiralaRegistration_(body) {
+  var id = String(body.id || '').trim()
+  var slNo = String(body.slNo || '').trim()
+  var name = String(body.name || '').trim()
+  var signeeName = String(body.signeeName || '').trim()
+  var customerNumber = normalizeCustomerNumber_(body.customerNumber)
+  var aadhaar = String(body.aadhaar || '')
+    .trim()
+    .replace(/\s+/g, '')
+  var caste = String(body.caste || '').trim()
+  var address = String(body.address || '').trim()
+  var mobile = String(body.mobile || '')
+    .trim()
+    .replace(/\s+/g, '')
+  var date = String(body.date || '').trim()
+
+  if (!id) throw new Error('id is required.')
+  if (!customerNumber) throw new Error('Customer Number is required.')
+  if (!name) throw new Error('Name is required.')
+  if (!signeeName) throw new Error('SigneeName is required.')
+  if (!aadhaar) throw new Error('Aadhaar number is required.')
+  if (!caste) throw new Error('Caste is required.')
+  if (!address) throw new Error('Address is required.')
+  if (!mobile) throw new Error('Mobile Number is required.')
+  if (!date) throw new Error('Date is required.')
+
+  var sheet = getChiralaSheet_()
+  var existing = sheet.getDataRange().getValues()
+  var headers = existing[0] || CHIRALA_HEADERS
+  var idIdx = 0
+  var customerIdx = 5
+  for (var h = 0; h < headers.length; h++) {
+    if (String(headers[h]) === 'id') idIdx = h
+    if (String(headers[h]) === 'customerNumber') customerIdx = h
+  }
+
+  for (var i = 1; i < existing.length; i++) {
+    if (String(existing[i][idIdx]) === id) {
+      return {
+        ok: true,
+        id: id,
+        customerNumber: customerNumber,
+        duplicate: true,
+      }
+    }
+    var existingCustomer = normalizeCustomerNumber_(existing[i][customerIdx])
+    if (existingCustomer && existingCustomer === customerNumber) {
+      return {
+        ok: true,
+        id: String(existing[i][idIdx] || id),
+        customerNumber: customerNumber,
+        duplicate: true,
+      }
+    }
+  }
+
+  var createdAt = new Date().toISOString()
+  sheet.appendRow([
+    id,
+    createdAt,
+    slNo,
+    name,
+    signeeName,
+    customerNumber,
+    aadhaar,
+    caste,
+    address,
+    mobile,
+    date,
+  ])
+
+  return { ok: true, id: id, customerNumber: customerNumber }
 }

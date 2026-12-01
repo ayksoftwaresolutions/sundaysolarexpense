@@ -27,15 +27,21 @@ Sign in as **`sundaypowerprojectspvt@gmail.com`** for all of the following.
 
 ### 1. Spreadsheet
 
-1. Create a Google Sheet named **Sunday Solar Expenses**.
-2. Rename the first tab to **`Expenses`**.
-3. Put this header row in `A1:H1`:
+1. Create a Google Sheet named **Sunday Solar Expenses** (or reuse the existing one).
+2. Rename / keep the first tab as **`Expenses`**.
+3. Put this header row in `Expenses!A1:H1`:
 
 | A | B | C | D | E | F | G | H |
 |---|---|---|---|---|---|---|---|
 | id | createdAt | person | amount | date | note | receiptFileId | receiptUrl |
 
-4. Copy the **Spreadsheet ID** from the URL:  
+4. Add a second tab named **`ChiralaRegistrations`** (Apps Script will create it if missing). Header row `A1:K1`:
+
+| A | B | C | D | E | F | G | H | I | J | K |
+|---|---|---|---|---|---|---|---|---|---|---|
+| id | createdAt | slNo | name | signeeName | customerNumber | aadhaar | caste | address | mobile | date |
+
+5. Copy the **Spreadsheet ID** from the URL:  
    `https://docs.google.com/spreadsheets/d/`**`SHEET_ID`**`/edit`
 
 ### 2. Drive folder
@@ -60,13 +66,22 @@ Share Sheet (Viewer or Editor as you prefer) and the Receipts folder with the fo
 | `FOLDER_ID` | Drive folder ID from step 2 |
 
 5. **Deploy → New deployment →** type **Web app**:
-   - Description: `v1`
+   - Description: `v1` (or `chirala-registrations` when adding Chirala)
    - Execute as: **Me** (`sundaypowerprojectspvt@gmail.com`)
    - Who has access: **Anyone**
 6. Authorize when prompted.
 7. Copy the **Web app URL** (ends with `/exec`).
 
-After every future change to `Code.gs`, deploy a **new version** (Manage deployments → Edit → New version).
+After every future change to `Code.gs`, deploy a **new version** (Manage deployments → **Edit** the existing web app → **New version**). Prefer editing the existing deployment so the `/exec` URL in `src/config.js` stays the same.
+
+#### Chirala public API (no passphrase)
+
+| Method | Action | Purpose |
+|--------|--------|---------|
+| `GET` | `?action=chiralaCompleted` | Returns `{ ok, consumerNumbers: string[] }` from the **ChiralaRegistrations** tab |
+| `POST` | JSON `{ action: 'chiralaRegister', id, slNo, name, signeeName, customerNumber, aadhaar, caste, address, mobile, date }` | Appends a registration row (idempotent on `id` or existing `customerNumber`) |
+
+Expenses still use `GET ?action=list&pass=…` and passphrase-gated `POST`.
 
 ---
 
@@ -136,7 +151,8 @@ Add `noindex` is already in `index.html`.
 2. **Add expense** — always visible on every view. Person (dropdown of four), amount, date, optional note, optional receipt photo. If provided, image is compressed client-side (~1600px, JPEG ~0.8), then `POST` JSON with base64 receipt.
 3. **Views (hash nav)** — section tabs at the top:
    - **Expenses** (`#/all`) — full list, overall total, optional quick filter, per-person breakdown; person tabs `#/person/Name`
-   - **Chirala F-zone** (`#/chirala` or `#/consumers`) — searchable / sortable / paginated D1 consumer roster (static JSON; **no passphrase**)
+   - **Chirala F-zone** (`#/chirala` or `#/consumers`) — searchable / sortable / paginated D1 consumer roster (static JSON; **no passphrase**). **Status** column shows **Completed** when that consumer number exists in **ChiralaRegistrations** (loaded via Apps Script `chiralaCompleted`).
+   - **Chirala form** (`#/chirala-form`) — public registration form. Customer Number looks up Name + Sl No from the F-zone JSON; submit appends to **ChiralaRegistrations**.
    - **Installation List Chirala** (`#/ramesh`, `#/registered`, or `#/installation`) — D1 Chirala installation / registered list (static JSON; **no passphrase**)
 
    Expenses still require unlock.
@@ -154,6 +170,9 @@ While signed into the owner account’s Sheet/Drive:
 - [ ] Row appears in Sheet; file appears in Receipts folder.
 - [ ] List filter + totals match the Sheet.
 - [ ] Receipt link opens the photo.
+- [ ] Open `#/chirala-form` without passphrase; enter a known Customer Number → Name + Sl No auto-fill.
+- [ ] Submit registration → new row on **ChiralaRegistrations**; `#/chirala` shows **Completed** for that consumer (hard-refresh if needed).
+- [ ] After updating `Code.gs`, deploy **New version** on the same web app URL.
 
 ---
 

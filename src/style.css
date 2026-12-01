@@ -282,6 +282,8 @@ input[type='text'],
 input[type='number'],
 input[type='date'],
 input[type='password'],
+input[type='tel'],
+input[type='search'],
 select,
 textarea {
   width: 100%;
@@ -604,6 +606,59 @@ a.receipt-link {
 .chirala-pager .btn-ghost:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.chirala-status-hint {
+  margin: -0.35rem 0 1rem;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+}
+
+.chirala-status-hint a {
+  color: var(--leaf-deep);
+  font-weight: 500;
+}
+
+.chirala-status-hint.is-warn {
+  color: #8a5a00;
+}
+
+.status-badge {
+  display: inline-block;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.status-badge.is-done {
+  background: rgba(31, 107, 74, 0.14);
+  color: var(--leaf-deep);
+}
+
+.status-badge.is-pending {
+  background: rgba(26, 35, 50, 0.06);
+  color: var(--ink-muted);
+}
+
+.chirala-table tr.is-completed-row td {
+  background: rgba(31, 107, 74, 0.04);
+}
+
+.lookup-hint {
+  margin: -0.35rem 0 0;
+  font-size: 0.88rem;
+  color: var(--leaf-deep);
+}
+
+.lookup-hint.is-miss {
+  color: #8a5a00;
+}
+
+.chirala-form-panel .field-error {
+  margin-top: 0.75rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

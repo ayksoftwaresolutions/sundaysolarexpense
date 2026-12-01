@@ -1,4 +1,6 @@
 import chiralaData from './data/chirala-f-zone.json'
+import { normalizeConsumerNumber } from './chirala-lookup.js'
+import { loadCompletedConsumerNumbers } from './chirala-completed.js'
 
 const COLUMNS = [
   { key: 'sno', label: 'S.No', numeric: true },
@@ -6,6 +8,7 @@ const COLUMNS = [
   { key: 'village', label: 'Village', numeric: false },
   { key: 'consumerNumber', label: 'Consumer Number', numeric: false },
   { key: 'consumerName', label: 'Consumer Name', numeric: false },
+  { key: 'status', label: 'Status', numeric: false },
 ]
 
 const PAGE_SIZES = [25, 50]
@@ -25,6 +28,18 @@ export function createChiralaController(deps) {
   let sortDir = 'asc'
   let page = 1
   let pageSize = 25
+  /** @type {Set<string>} */
+  let completed = new Set()
+  let completedStatus = 'loading' // loading | ready | fallback | error
+  let loadToken = 0
+
+  function isCompleted(row) {
+    return completed.has(normalizeConsumerNumber(row.consumerNumber))
+  }
+
+  function statusLabel(row) {
+    return isCompleted(row) ? 'Completed' : 'Pending'
+  }
 
   function filteredRows() {
     const q = search.trim().toLowerCase()
@@ -37,6 +52,7 @@ export function createChiralaController(deps) {
           r.village,
           r.consumerNumber,
           r.consumerName,
+          statusLabel(r),
         ]
           .map((v) => String(v ?? '').toLowerCase())
           .join(' ')
@@ -47,15 +63,22 @@ export function createChiralaController(deps) {
     const col = COLUMNS.find((c) => c.key === sortKey) || COLUMNS[0]
     const dir = sortDir === 'desc' ? -1 : 1
     rows = rows.slice().sort((a, b) => {
+      if (col.key === 'status') {
+        const av = isCompleted(a) ? 1 : 0
+        const bv = isCompleted(b) ? 1 : 0
+        return (av - bv) * dir
+      }
       const av = a[col.key]
       const bv = b[col.key]
       if (col.numeric) {
         return (Number(av) - Number(bv)) * dir
       }
-      return String(av ?? '').localeCompare(String(bv ?? ''), undefined, {
-        numeric: true,
-        sensitivity: 'base',
-      }) * dir
+      return (
+        String(av ?? '').localeCompare(String(bv ?? ''), undefined, {
+          numeric: true,
+          sensitivity: 'base',
+        }) * dir
+      )
     })
     return rows
   }
@@ -79,11 +102,29 @@ export function createChiralaController(deps) {
     return sortDir === 'asc' ? ' ↑' : ' ↓'
   }
 
+  function statusHintHtml() {
+    if (completedStatus === 'loading') {
+      return `<p class="chirala-status-hint">Loading Completed status from Sheet…</p>`
+    }
+    if (completedStatus === 'error') {
+      return `<p class="chirala-status-hint is-warn">Could not reach Sheet Completed list — showing local fallback only.</p>`
+    }
+    if (completedStatus === 'fallback') {
+      return `<p class="chirala-status-hint is-warn">Sheet unreachable — merged cached Sheet IDs with local submissions.</p>`
+    }
+    const n = completed.size
+    return `<p class="chirala-status-hint">${n} completed from Sheet${n ? '' : ' (none yet)'}. <a href="#/chirala-form">Open registration form</a></p>`
+  }
+
   function renderInto(root) {
     if (!root) return
 
     const filtered = filteredRows()
     const slice = pageSlice(filtered)
+    const completedCount = ALL_ROWS.reduce(
+      (acc, r) => acc + (isCompleted(r) ? 1 : 0),
+      0,
+    )
 
     const head = COLUMNS.map((col) => {
       const active = col.key === sortKey ? 'is-sorted' : ''
@@ -104,16 +145,21 @@ export function createChiralaController(deps) {
       slice.rows.length === 0
         ? `<tr><td colspan="${COLUMNS.length}" class="empty-state">No consumers match your search.</td></tr>`
         : slice.rows
-            .map(
-              (r) => `
-      <tr>
+            .map((r) => {
+              const done = isCompleted(r)
+              const badge = done
+                ? `<span class="status-badge is-done">Completed</span>`
+                : `<span class="status-badge is-pending">Pending</span>`
+              return `
+      <tr class="${done ? 'is-completed-row' : ''}">
         <td class="num">${escapeHtml(String(r.sno ?? ''))}</td>
         <td>${escapeHtml(String(r.section ?? ''))}</td>
         <td>${escapeHtml(String(r.village ?? ''))}</td>
         <td class="mono">${escapeHtml(String(r.consumerNumber ?? ''))}</td>
         <td>${escapeHtml(String(r.consumerName ?? ''))}</td>
-      </tr>`,
-            )
+        <td>${badge}</td>
+      </tr>`
+            })
             .join('')
 
     const pageSizeOpts = PAGE_SIZES.map(
@@ -124,7 +170,8 @@ export function createChiralaController(deps) {
     root.innerHTML = `
       <section class="panel chirala-panel" aria-labelledby="chirala-heading">
         <h2 id="chirala-heading">Chirala F-zone consumers</h2>
-        <p class="hint">D1 section list (${CHIRALA_ROW_COUNT} consumers). Search any column, sort by header, paginate results.</p>
+        <p class="hint">D1 section list (${CHIRALA_ROW_COUNT} consumers). Search any column, sort by header, paginate results. Status comes from ChiralaRegistrations in the Google Sheet.</p>
+        ${statusHintHtml()}
 
         <div class="list-toolbar chirala-toolbar">
           <label class="chirala-search">
@@ -132,14 +179,14 @@ export function createChiralaController(deps) {
             <input
               type="search"
               id="chirala-search"
-              placeholder="Name, consumer no., village…"
+              placeholder="Name, consumer no., Completed…"
               value="${escapeHtml(search)}"
               autocomplete="off"
             />
           </label>
           <div class="totals">
             <div>Showing <strong>${slice.start || 0}–${slice.end}</strong> of <strong>${slice.total}</strong></div>
-            <div class="totals-overall">All <strong>${CHIRALA_ROW_COUNT}</strong></div>
+            <div class="totals-overall">Completed <strong>${completedCount}</strong> / ${CHIRALA_ROW_COUNT}</div>
           </div>
         </div>
 
@@ -185,7 +232,7 @@ export function createChiralaController(deps) {
           sortDir = sortDir === 'asc' ? 'desc' : 'asc'
         } else {
           sortKey = key
-          sortDir = key === 'sno' ? 'asc' : 'asc'
+          sortDir = 'asc'
         }
         page = 1
         renderInto(root)
@@ -214,5 +261,34 @@ export function createChiralaController(deps) {
     })
   }
 
-  return { renderInto }
+  async function refreshCompleted(root) {
+    const token = ++loadToken
+    completedStatus = 'loading'
+    if (root) renderInto(root)
+
+    try {
+      const result = await loadCompletedConsumerNumbers()
+      if (token !== loadToken) return
+      completed = result.completed
+      if (result.sheetOk) {
+        completedStatus = 'ready'
+      } else if (result.fromSheet.size > 0 || completed.size > 0) {
+        completedStatus = 'fallback'
+      } else {
+        completedStatus = 'error'
+      }
+    } catch {
+      if (token !== loadToken) return
+      completedStatus = 'error'
+    }
+
+    if (root) renderInto(root)
+  }
+
+  function mount(root) {
+    renderInto(root)
+    refreshCompleted(root)
+  }
+
+  return { renderInto: mount, refreshCompleted }
 }

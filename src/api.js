@@ -48,3 +48,32 @@ export async function createExpense(passphrase, payload) {
   })
   return parseJsonResponse(res)
 }
+
+/**
+ * Public: consumer numbers already registered via Chirala form.
+ * Requires Apps Script deploy with action=chiralaCompleted.
+ */
+export async function listChiralaCompleted() {
+  assertConfigured()
+  const url = new URL(APPS_SCRIPT_URL)
+  url.searchParams.set('action', 'chiralaCompleted')
+
+  const res = await fetch(url.toString(), { method: 'GET' })
+  const data = await parseJsonResponse(res)
+  const list = Array.isArray(data.consumerNumbers) ? data.consumerNumbers : []
+  return list.map((n) => String(n || '').trim()).filter(Boolean)
+}
+
+/** Public: append a Chirala registration row (no passphrase). */
+export async function submitChiralaRegistration(payload) {
+  assertConfigured()
+  const res = await fetch(APPS_SCRIPT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({
+      action: 'chiralaRegister',
+      ...payload,
+    }),
+  })
+  return parseJsonResponse(res)
+}
