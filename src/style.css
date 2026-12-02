@@ -657,8 +657,17 @@ a.receipt-link {
   color: #8a5a00;
 }
 
+.chirala-form-page {
+  display: grid;
+  gap: 1.25rem;
+}
+
 .chirala-form-panel .field-error {
   margin-top: 0.75rem;
+}
+
+.chirala-completed-panel {
+  margin-top: 0;
 }
 
 .customer-combobox,

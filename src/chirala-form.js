@@ -4,7 +4,20 @@ import {
   lookupChiralaConsumer,
   normalizeConsumerNumber,
 } from './chirala-lookup.js'
-import { rememberLocalCompleted } from './chirala-completed.js'
+import {
+  loadCompletedConsumerNumbers,
+  rememberLocalCompleted,
+} from './chirala-completed.js'
+
+const COMPLETED_COLUMNS = [
+  { key: 'sno', label: 'S.No', numeric: true },
+  { key: 'consumerNumber', label: 'Consumer Number', numeric: false },
+  { key: 'consumerName', label: 'Consumer Name', numeric: false },
+  { key: 'village', label: 'Village', numeric: false },
+  { key: 'section', label: 'Section', numeric: false },
+]
+
+const COMPLETED_PAGE_SIZES = [25, 50]
 
 function todayISO() {
   const d = new Date()
@@ -134,6 +147,27 @@ function payloadFromSelection(customerNumber, formValues) {
 }
 
 /**
+ * Build display rows for completed consumer numbers using F-zone lookup.
+ * @param {Iterable<string>} numbers
+ */
+function rowsFromCompletedNumbers(numbers) {
+  const rows = []
+  for (const raw of numbers) {
+    const consumerNumber = normalizeConsumerNumber(raw)
+    if (!consumerNumber) continue
+    const match = lookupChiralaConsumer(consumerNumber)
+    rows.push({
+      sno: match?.sno ?? '',
+      consumerNumber,
+      consumerName: match?.consumerName ?? '',
+      village: match?.village ?? '',
+      section: match?.section ?? '',
+    })
+  }
+  return rows
+}
+
+/**
  * @param {{
  *   escapeHtml: (s: string) => string
  *   showToast: (message: string, kind?: string) => void
@@ -143,6 +177,252 @@ export function createChiralaFormController(deps) {
   const { escapeHtml, showToast } = deps
   /** @type {AbortController | null} */
   let renderAbort = null
+
+  /** @type {Array<{ sno: string|number, consumerNumber: string, consumerName: string, village: string, section: string }>} */
+  let completedRows = []
+  let completedStatus = 'loading' // loading | ready | fallback | error
+  let completedSearch = ''
+  let completedSortKey = 'sno'
+  let completedSortDir = 'asc'
+  let completedPage = 1
+  let completedPageSize = 25
+  let completedLoadToken = 0
+  /** @type {HTMLElement | null} */
+  let completedListEl = null
+
+  function filteredCompletedRows() {
+    const q = completedSearch.trim().toLowerCase()
+    let rows = completedRows
+    if (q) {
+      rows = completedRows.filter((r) => {
+        const hay = COMPLETED_COLUMNS.map((c) =>
+          String(r[c.key] ?? '').toLowerCase(),
+        ).join(' ')
+        return hay.includes(q)
+      })
+    }
+
+    const col =
+      COMPLETED_COLUMNS.find((c) => c.key === completedSortKey) ||
+      COMPLETED_COLUMNS[0]
+    const dir = completedSortDir === 'desc' ? -1 : 1
+    rows = rows.slice().sort((a, b) => {
+      const av = a[col.key]
+      const bv = b[col.key]
+      if (col.numeric) {
+        return (Number(av) - Number(bv)) * dir
+      }
+      return (
+        String(av ?? '').localeCompare(String(bv ?? ''), undefined, {
+          numeric: true,
+          sensitivity: 'base',
+        }) * dir
+      )
+    })
+    return rows
+  }
+
+  function completedPageSlice(rows) {
+    const totalPages = Math.max(1, Math.ceil(rows.length / completedPageSize))
+    if (completedPage > totalPages) completedPage = totalPages
+    if (completedPage < 1) completedPage = 1
+    const start = (completedPage - 1) * completedPageSize
+    return {
+      rows: rows.slice(start, start + completedPageSize),
+      total: rows.length,
+      totalPages,
+      start: rows.length === 0 ? 0 : start + 1,
+      end: Math.min(start + completedPageSize, rows.length),
+    }
+  }
+
+  function completedSortIndicator(key) {
+    if (key !== completedSortKey) return ''
+    return completedSortDir === 'asc' ? ' ↑' : ' ↓'
+  }
+
+  function completedStatusHintHtml() {
+    if (completedStatus === 'loading') {
+      return `<p class="chirala-status-hint">Loading completed registrations from Sheet…</p>`
+    }
+    if (completedStatus === 'error') {
+      return `<p class="chirala-status-hint is-warn">Could not reach Sheet Completed list — showing local fallback only.</p>`
+    }
+    if (completedStatus === 'fallback') {
+      return `<p class="chirala-status-hint is-warn">Sheet unreachable — merged cached Sheet IDs with local submissions.</p>`
+    }
+    const n = completedRows.length
+    return `<p class="chirala-status-hint">${n} completed registration${n === 1 ? '' : 's'} from Sheet${n ? '' : ' (none yet)'}.</p>`
+  }
+
+  function renderCompletedList() {
+    const root = completedListEl
+    if (!root) return
+
+    const filtered = filteredCompletedRows()
+    const slice = completedPageSlice(filtered)
+
+    const head = COMPLETED_COLUMNS.map((col) => {
+      const active = col.key === completedSortKey ? 'is-sorted' : ''
+      const ariaSort =
+        col.key === completedSortKey
+          ? completedSortDir === 'asc'
+            ? 'ascending'
+            : 'descending'
+          : 'none'
+      return `<th class="${active}" aria-sort="${ariaSort}">
+        <button type="button" class="sort-btn" data-completed-sort="${escapeHtml(col.key)}">
+          ${escapeHtml(col.label)}<span class="sort-ind" aria-hidden="true">${completedSortIndicator(col.key)}</span>
+        </button>
+      </th>`
+    }).join('')
+
+    const body =
+      completedStatus === 'loading' && completedRows.length === 0
+        ? `<tr><td colspan="${COMPLETED_COLUMNS.length}" class="empty-state">Loading…</td></tr>`
+        : slice.rows.length === 0
+          ? `<tr><td colspan="${COMPLETED_COLUMNS.length}" class="empty-state">${
+              completedSearch.trim()
+                ? 'No completed registrations match your search.'
+                : 'No completed registrations yet.'
+            }</td></tr>`
+          : slice.rows
+              .map(
+                (r) => `
+      <tr class="is-completed-row">
+        <td class="num">${escapeHtml(String(r.sno ?? ''))}</td>
+        <td class="mono">${escapeHtml(String(r.consumerNumber ?? ''))}</td>
+        <td>${escapeHtml(String(r.consumerName ?? '') || '—')}</td>
+        <td>${escapeHtml(String(r.village ?? '') || '—')}</td>
+        <td>${escapeHtml(String(r.section ?? '') || '—')}</td>
+      </tr>`,
+              )
+              .join('')
+
+    const pageSizeOpts = COMPLETED_PAGE_SIZES.map(
+      (n) =>
+        `<option value="${n}" ${n === completedPageSize ? 'selected' : ''}>${n} / page</option>`,
+    ).join('')
+
+    root.innerHTML = `
+      <section class="panel chirala-panel chirala-completed-panel" aria-labelledby="chirala-completed-heading">
+        <h2 id="chirala-completed-heading">Completed registrations</h2>
+        <p class="hint">Already registered Chirala consumers from the Sheet (same Completed sync as <a href="#/chirala">Chirala F-zone</a>). Search, sort, and page through the list.</p>
+        ${completedStatusHintHtml()}
+
+        <div class="list-toolbar chirala-toolbar">
+          <label class="chirala-search">
+            Search
+            <input
+              type="search"
+              id="chirala-completed-search"
+              placeholder="Name, consumer no., village…"
+              value="${escapeHtml(completedSearch)}"
+              autocomplete="off"
+            />
+          </label>
+          <div class="totals">
+            <div>Showing <strong>${slice.start || 0}–${slice.end}</strong> of <strong>${slice.total}</strong></div>
+            <div class="totals-overall">Completed <strong>${completedRows.length}</strong></div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="chirala-table">
+            <thead><tr>${head}</tr></thead>
+            <tbody>${body}</tbody>
+          </table>
+        </div>
+
+        <div class="chirala-pager">
+          <label>
+            Rows
+            <select id="chirala-completed-page-size">${pageSizeOpts}</select>
+          </label>
+          <div class="chirala-pager-btns">
+            <button type="button" class="btn-ghost" id="chirala-completed-prev" ${completedPage <= 1 ? 'disabled' : ''}>Previous</button>
+            <span class="chirala-page-label">Page <strong>${slice.totalPages === 0 ? 0 : completedPage}</strong> of <strong>${slice.totalPages}</strong></span>
+            <button type="button" class="btn-ghost" id="chirala-completed-next" ${completedPage >= slice.totalPages ? 'disabled' : ''}>Next</button>
+          </div>
+        </div>
+      </section>
+    `
+
+    const searchInput = root.querySelector('#chirala-completed-search')
+    searchInput?.addEventListener('input', (e) => {
+      completedSearch = e.target.value
+      completedPage = 1
+      renderCompletedList()
+      const again = root.querySelector('#chirala-completed-search')
+      if (again) {
+        again.focus()
+        const len = again.value.length
+        again.setSelectionRange(len, len)
+      }
+    })
+
+    root.querySelectorAll('[data-completed-sort]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-completed-sort')
+        if (!key) return
+        if (completedSortKey === key) {
+          completedSortDir = completedSortDir === 'asc' ? 'desc' : 'asc'
+        } else {
+          completedSortKey = key
+          completedSortDir = 'asc'
+        }
+        completedPage = 1
+        renderCompletedList()
+      })
+    })
+
+    root
+      .querySelector('#chirala-completed-page-size')
+      ?.addEventListener('change', (e) => {
+        completedPageSize = Number(e.target.value) || 25
+        completedPage = 1
+        renderCompletedList()
+      })
+
+    root.querySelector('#chirala-completed-prev')?.addEventListener('click', () => {
+      if (completedPage > 1) {
+        completedPage -= 1
+        renderCompletedList()
+      }
+    })
+
+    root.querySelector('#chirala-completed-next')?.addEventListener('click', () => {
+      const { totalPages } = completedPageSlice(filteredCompletedRows())
+      if (completedPage < totalPages) {
+        completedPage += 1
+        renderCompletedList()
+      }
+    })
+  }
+
+  async function refreshCompletedList() {
+    const token = ++completedLoadToken
+    completedStatus = 'loading'
+    renderCompletedList()
+
+    try {
+      const result = await loadCompletedConsumerNumbers()
+      if (token !== completedLoadToken) return
+      completedRows = rowsFromCompletedNumbers(result.completed)
+      if (result.sheetOk) {
+        completedStatus = 'ready'
+      } else if (result.fromSheet.size > 0 || result.completed.size > 0) {
+        completedStatus = 'fallback'
+      } else {
+        completedStatus = 'error'
+      }
+    } catch {
+      if (token !== completedLoadToken) return
+      completedStatus = 'error'
+    }
+
+    renderCompletedList()
+  }
 
   function renderInto(root) {
     if (!root) return
@@ -157,6 +437,7 @@ export function createChiralaFormController(deps) {
     let locationLabel = ''
 
     root.innerHTML = `
+      <div class="chirala-form-page">
       <section class="panel chirala-form-panel" aria-labelledby="chirala-form-heading">
         <h2 id="chirala-form-heading">Chirala registration</h2>
         <p class="hint">
@@ -229,7 +510,13 @@ export function createChiralaFormController(deps) {
           </div>
         </form>
       </section>
+      <div id="chirala-completed-list"></div>
+      </div>
     `
+
+    completedListEl = root.querySelector('#chirala-completed-list')
+    renderCompletedList()
+    refreshCompletedList()
 
     const form = root.querySelector('#chirala-reg-form')
     const customerInput = form.querySelector('#customer-number')
@@ -522,6 +809,7 @@ export function createChiralaFormController(deps) {
           ? 'Already registered — marked Completed.'
           : 'Registration saved. Consumer marked Completed.'
         showToast(msg, 'ok')
+        refreshCompletedList()
       } catch (ex) {
         const message = ex.message || 'Could not save registration.'
         if (err) {

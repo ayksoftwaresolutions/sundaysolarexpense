@@ -538,7 +538,7 @@ function renderPublicListApp(view = currentView) {
     : isRamesh
       ? 'ramesh-root'
       : 'chirala-root'
-  const shellClass = isForm ? 'app-shell' : 'app-shell app-shell-wide'
+  const shellClass = 'app-shell app-shell-wide'
 
   app.innerHTML = `
     <div class="${shellClass}">
