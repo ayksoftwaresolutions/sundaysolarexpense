@@ -7,7 +7,7 @@
  */
 
 /** Paste the Apps Script web-app URL after deploy (ends with /exec). */
-export const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyr84ytaDi0JDyouGg1raJszgmztAuC0vF7KMdLL9K_Z-_T0rdB6lu2ZsdOyEifUqCp/exec'
+export const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw7GE6nArmUc49WQXRa_j73vSCcxFah7DEnoTwdztTY0sZxarymK9W1sRdWGm8EuodTLw/exec'
 
 /** Display currency label (amounts are plain numbers in the Sheet). */
 export const CURRENCY = 'Rs'
