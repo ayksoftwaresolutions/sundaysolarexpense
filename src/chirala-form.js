@@ -43,10 +43,16 @@ function formatCoord(n) {
 }
 
 function parseCoordPair(latRaw, lngRaw) {
-  const lat = Number(String(latRaw || '').trim())
-  const lng = Number(String(lngRaw || '').trim())
+  const latStr = String(latRaw ?? '').trim()
+  const lngStr = String(lngRaw ?? '').trim()
+  // Number('') === 0 — treat blank / missing as no pin (avoid Maps ?q=0,0)
+  if (!latStr || !lngStr) return null
+  const lat = Number(latStr)
+  const lng = Number(lngStr)
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
   if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null
+  // Blank Sheet numerics often surface as 0; real Chirala pins are never 0,0
+  if (lat === 0 && lng === 0) return null
   return { lat, lng }
 }
 

@@ -120,6 +120,11 @@ function parseBody_(e) {
   }
 }
 
+function cellStr_(v) {
+  if (v === null || v === undefined || v === '') return ''
+  return String(v).trim()
+}
+
 function normalizeCustomerNumber_(v) {
   return String(v || '')
     .trim()
@@ -219,9 +224,9 @@ function listChiralaCompleted_() {
     consumerNumbers.push(num)
     registrations.push({
       customerNumber: num,
-      lat: latIdx == null ? '' : String(row[latIdx] || '').trim(),
-      lng: lngIdx == null ? '' : String(row[lngIdx] || '').trim(),
-      location: locationIdx == null ? '' : String(row[locationIdx] || '').trim(),
+      lat: latIdx == null ? '' : cellStr_(row[latIdx]),
+      lng: lngIdx == null ? '' : cellStr_(row[lngIdx]),
+      location: locationIdx == null ? '' : cellStr_(row[locationIdx]),
     })
   }
 
