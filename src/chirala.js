@@ -113,7 +113,7 @@ export function createChiralaController(deps) {
       return `<p class="chirala-status-hint is-warn">Sheet unreachable — merged cached Sheet IDs with local submissions.</p>`
     }
     const n = completed.size
-    return `<p class="chirala-status-hint">${n} completed from Sheet${n ? '' : ' (none yet)'}. <a href="#/chirala-form">Open registration form</a></p>`
+    return `<p class="chirala-status-hint">${n} completed (Sheet + seeded list)${n ? '' : ' (none yet)'}. <a href="#/chirala-form">Open registration form</a></p>`
   }
 
   function renderInto(root) {
