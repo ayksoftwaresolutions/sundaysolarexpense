@@ -50,8 +50,9 @@ export async function createExpense(passphrase, payload) {
 }
 
 /**
- * Public: consumer numbers already registered via Chirala form.
+ * Public: completed Chirala registrations (consumer numbers + optional lat/lng).
  * Requires Apps Script deploy with action=chiralaCompleted.
+ * @returns {Promise<{ consumerNumbers: string[], registrations: Array<{ customerNumber: string, lat: string, lng: string, location: string }> }>}
  */
 export async function listChiralaCompleted() {
   assertConfigured()
@@ -60,8 +61,36 @@ export async function listChiralaCompleted() {
 
   const res = await fetch(url.toString(), { method: 'GET' })
   const data = await parseJsonResponse(res)
-  const list = Array.isArray(data.consumerNumbers) ? data.consumerNumbers : []
-  return list.map((n) => String(n || '').trim()).filter(Boolean)
+  const consumerNumbers = (
+    Array.isArray(data.consumerNumbers) ? data.consumerNumbers : []
+  )
+    .map((n) => String(n || '').trim())
+    .filter(Boolean)
+
+  const registrations = (
+    Array.isArray(data.registrations) ? data.registrations : []
+  )
+    .map((row) => ({
+      customerNumber: String(row?.customerNumber || '').trim(),
+      lat: String(row?.lat || '').trim(),
+      lng: String(row?.lng || '').trim(),
+      location: String(row?.location || '').trim(),
+    }))
+    .filter((row) => row.customerNumber)
+
+  // Older deploys only returned consumerNumbers — synthesize empty coords.
+  if (registrations.length === 0 && consumerNumbers.length > 0) {
+    for (const customerNumber of consumerNumbers) {
+      registrations.push({
+        customerNumber,
+        lat: '',
+        lng: '',
+        location: '',
+      })
+    }
+  }
+
+  return { consumerNumbers, registrations }
 }
 
 /** Public: append a Chirala registration row (no passphrase). */

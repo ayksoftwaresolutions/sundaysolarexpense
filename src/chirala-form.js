@@ -149,19 +149,24 @@ function payloadFromSelection(customerNumber, formValues) {
 /**
  * Build display rows for completed consumer numbers using F-zone lookup.
  * @param {Iterable<string>} numbers
+ * @param {Record<string, { lat?: string, lng?: string, location?: string }> | null} [locations]
  */
-function rowsFromCompletedNumbers(numbers) {
+function rowsFromCompletedNumbers(numbers, locations = null) {
   const rows = []
   for (const raw of numbers) {
     const consumerNumber = normalizeConsumerNumber(raw)
     if (!consumerNumber) continue
     const match = lookupChiralaConsumer(consumerNumber)
+    const coords = locations?.[consumerNumber] || {}
     rows.push({
       sno: match?.sno ?? '',
       consumerNumber,
       consumerName: match?.consumerName ?? '',
       village: match?.village ?? '',
       section: match?.section ?? '',
+      lat: String(coords.lat || '').trim(),
+      lng: String(coords.lng || '').trim(),
+      location: String(coords.location || '').trim(),
     })
   }
   return rows
@@ -178,7 +183,7 @@ export function createChiralaFormController(deps) {
   /** @type {AbortController | null} */
   let renderAbort = null
 
-  /** @type {Array<{ sno: string|number, consumerNumber: string, consumerName: string, village: string, section: string }>} */
+  /** @type {Array<{ sno: string|number, consumerNumber: string, consumerName: string, village: string, section: string, lat: string, lng: string, location: string }>} */
   let completedRows = []
   let completedStatus = 'loading' // loading | ready | fallback | error
   let completedSearch = ''
@@ -262,41 +267,49 @@ export function createChiralaFormController(deps) {
     const filtered = filteredCompletedRows()
     const slice = completedPageSlice(filtered)
 
-    const head = COMPLETED_COLUMNS.map((col) => {
-      const active = col.key === completedSortKey ? 'is-sorted' : ''
-      const ariaSort =
-        col.key === completedSortKey
-          ? completedSortDir === 'asc'
-            ? 'ascending'
-            : 'descending'
-          : 'none'
-      return `<th class="${active}" aria-sort="${ariaSort}">
+    const colCount = COMPLETED_COLUMNS.length + 1
+    const head =
+      COMPLETED_COLUMNS.map((col) => {
+        const active = col.key === completedSortKey ? 'is-sorted' : ''
+        const ariaSort =
+          col.key === completedSortKey
+            ? completedSortDir === 'asc'
+              ? 'ascending'
+              : 'descending'
+            : 'none'
+        return `<th class="${active}" aria-sort="${ariaSort}">
         <button type="button" class="sort-btn" data-completed-sort="${escapeHtml(col.key)}">
           ${escapeHtml(col.label)}<span class="sort-ind" aria-hidden="true">${completedSortIndicator(col.key)}</span>
         </button>
       </th>`
-    }).join('')
+      }).join('') +
+      `<th class="col-location" scope="col">Location</th>`
 
     const body =
       completedStatus === 'loading' && completedRows.length === 0
-        ? `<tr><td colspan="${COMPLETED_COLUMNS.length}" class="empty-state">Loading…</td></tr>`
+        ? `<tr><td colspan="${colCount}" class="empty-state">Loading…</td></tr>`
         : slice.rows.length === 0
-          ? `<tr><td colspan="${COMPLETED_COLUMNS.length}" class="empty-state">${
+          ? `<tr><td colspan="${colCount}" class="empty-state">${
               completedSearch.trim()
                 ? 'No completed registrations match your search.'
                 : 'No completed registrations yet.'
             }</td></tr>`
           : slice.rows
-              .map(
-                (r) => `
+              .map((r) => {
+                const pair = parseCoordPair(r.lat, r.lng)
+                const locationCell = pair
+                  ? `<a class="location-link" href="${escapeHtml(mapsUrlFor(pair.lat, pair.lng))}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(r.location || `${pair.lat}, ${pair.lng}`)}">View location</a>`
+                  : `<span class="muted">—</span>`
+                return `
       <tr class="is-completed-row">
         <td class="num">${escapeHtml(String(r.sno ?? ''))}</td>
         <td class="mono">${escapeHtml(String(r.consumerNumber ?? ''))}</td>
         <td>${escapeHtml(String(r.consumerName ?? '') || '—')}</td>
         <td>${escapeHtml(String(r.village ?? '') || '—')}</td>
         <td>${escapeHtml(String(r.section ?? '') || '—')}</td>
-      </tr>`,
-              )
+        <td class="col-location">${locationCell}</td>
+      </tr>`
+              })
               .join('')
 
     const pageSizeOpts = COMPLETED_PAGE_SIZES.map(
@@ -307,7 +320,7 @@ export function createChiralaFormController(deps) {
     root.innerHTML = `
       <section class="panel chirala-panel chirala-completed-panel" aria-labelledby="chirala-completed-heading">
         <h2 id="chirala-completed-heading">Completed registrations</h2>
-        <p class="hint">Already registered Chirala consumers from the Sheet (same Completed sync as <a href="#/chirala">Chirala F-zone</a>). Search, sort, and page through the list.</p>
+        <p class="hint">Already registered Chirala consumers from the Sheet (same Completed sync as <a href="#/chirala">Chirala F-zone</a>). Search, sort, and page through the list. <strong>View location</strong> opens the saved GPS pin in Google Maps when lat/lng were captured.</p>
         ${completedStatusHintHtml()}
 
         <div class="list-toolbar chirala-toolbar">
@@ -408,7 +421,7 @@ export function createChiralaFormController(deps) {
     try {
       const result = await loadCompletedConsumerNumbers()
       if (token !== completedLoadToken) return
-      completedRows = rowsFromCompletedNumbers(result.completed)
+      completedRows = rowsFromCompletedNumbers(result.completed, result.locations)
       if (result.sheetOk) {
         completedStatus = 'ready'
       } else if (result.fromSheet.size > 0 || result.completed.size > 0) {
@@ -803,7 +816,11 @@ export function createChiralaFormController(deps) {
       btn.disabled = true
       try {
         const result = await submitChiralaRegistration(payload)
-        rememberLocalCompleted(payload.customerNumber)
+        rememberLocalCompleted(payload.customerNumber, {
+          lat: payload.lat,
+          lng: payload.lng,
+          location: payload.location,
+        })
         resetFormUi()
         const msg = result.duplicate
           ? 'Already registered — marked Completed.'
