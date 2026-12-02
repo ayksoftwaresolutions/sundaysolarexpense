@@ -154,7 +154,7 @@ Add `noindex` is already in `index.html`.
 3. **Views (hash nav)** — section tabs at the top:
    - **Expenses** (`#/all`) — full list, overall total, optional quick filter, per-person breakdown; person tabs `#/person/Name`
    - **Chirala F-zone** (`#/chirala` or `#/consumers`) — searchable / sortable / paginated D1 consumer roster (static JSON; **no passphrase**). **Status** column shows **Completed** when that consumer number exists in **ChiralaRegistrations** (loaded via Apps Script `chiralaCompleted`).
-   - **Chirala form** (`#/chirala-form`) — public registration form. Customer Number is a **searchable dropdown** from the F-zone JSON (select fills Name); **Use current location** fills lat/lng; **Open in Maps** verifies the pin; submit appends to **ChiralaRegistrations**. Below the form, a searchable **Completed registrations** table lists Sheet-synced completed consumers (same `chiralaCompleted` API as `#/chirala`), with **View location** when lat/lng were saved.
+   - **Chirala form** (`#/chirala-form`) — public registration form. Customer Number is a **searchable dropdown** from the F-zone JSON (select fills Name); **Use current location** fills lat/lng; **Open in Maps** verifies the pin; submit appends to **ChiralaRegistrations**. Below the form, a searchable **Completed registrations** table lists Sheet-synced completed consumers (plus a seeded Completed list in `src/data/chirala-seeded-completed.json`) (same `chiralaCompleted` API as `#/chirala`), with **View location** when lat/lng were saved.
    - **Installation List Chirala** (`#/ramesh`, `#/registered`, or `#/installation`) — D1 Chirala installation / registered list (static JSON; **no passphrase**)
 
    Expenses still require unlock.
