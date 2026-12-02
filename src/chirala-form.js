@@ -86,6 +86,8 @@ const CONSUMER_OPTIONS = CHIRALA_ROWS.map((r) => ({
   value: normalizeConsumerNumber(r.consumerNumber),
   sno: r.sno,
   name: String(r.consumerName || ''),
+  village: String(r.village || ''),
+  section: String(r.section || ''),
   hay: [
     r.sno,
     r.consumerNumber,
@@ -99,6 +101,38 @@ const CONSUMER_OPTIONS = CHIRALA_ROWS.map((r) => ({
   .filter((o) => o.value)
   .sort((a, b) => Number(a.sno) - Number(b.sno) || a.value.localeCompare(b.value))
 
+const MAX_SUGGESTIONS = 40
+
+/**
+ * Build Sheet payload from the selected F-zone record + form date/location.
+ * Lookup fields stay complete even when no longer editable in the UI.
+ */
+function payloadFromSelection(customerNumber, formValues) {
+  const match = lookupChiralaConsumer(customerNumber)
+  if (!match) return null
+
+  const village = String(match.village || '').trim()
+  const section = String(match.section || '').trim()
+  const addressParts = [village, section].filter(Boolean)
+
+  return {
+    id: uuid(),
+    customerNumber: normalizeConsumerNumber(match.consumerNumber),
+    slNo: String(match.sno ?? '').trim(),
+    name: String(match.consumerName || '').trim(),
+    // Not on F-zone JSON — keep Sheet columns, leave blank
+    signeeName: '',
+    aadhaar: '',
+    caste: '',
+    address: addressParts.join(' · '),
+    mobile: '',
+    location: String(formValues.location || '').trim(),
+    lat: String(formValues.lat || '').trim(),
+    lng: String(formValues.lng || '').trim(),
+    date: String(formValues.date || '').trim(),
+  }
+}
+
 /**
  * @param {{
  *   escapeHtml: (s: string) => string
@@ -107,133 +141,61 @@ const CONSUMER_OPTIONS = CHIRALA_ROWS.map((r) => ({
  */
 export function createChiralaFormController(deps) {
   const { escapeHtml, showToast } = deps
-
-  function applyLookup(form) {
-    const customerSelect = form.querySelector('[name="customerNumber"]')
-    const nameInput = form.querySelector('[name="name"]')
-    const slNoInput = form.querySelector('[name="slNo"]')
-    const hint = form.querySelector('#chirala-lookup-hint')
-    if (!customerSelect || !nameInput || !slNoInput) return
-
-    const match = lookupChiralaConsumer(customerSelect.value)
-    if (match) {
-      nameInput.value = String(match.consumerName || '')
-      slNoInput.value = String(match.sno ?? '')
-      if (hint) {
-        hint.textContent = `Selected F-zone row ${match.sno} — ${match.consumerName}`
-        hint.hidden = false
-        hint.classList.remove('is-miss')
-      }
-    } else if (String(customerSelect.value || '').trim()) {
-      if (hint) {
-        hint.textContent = 'Select a customer number from the Chirala F-zone list.'
-        hint.hidden = false
-        hint.classList.add('is-miss')
-      }
-    } else if (hint) {
-      hint.hidden = true
-      hint.textContent = ''
-      hint.classList.remove('is-miss')
-    }
-  }
-
-  function optionHtml(selectedValue = '') {
-    const selected = normalizeConsumerNumber(selectedValue)
-    const placeholder = `<option value="" ${selected ? '' : 'selected'} disabled>Select a customer number…</option>`
-    const opts = CONSUMER_OPTIONS.map((o) => {
-      const label = `${o.value} — ${o.name}`
-      const isSel = o.value === selected ? 'selected' : ''
-      return `<option value="${escapeHtml(o.value)}" ${isSel}>${escapeHtml(label)}</option>`
-    }).join('')
-    return placeholder + opts
-  }
-
-  function filteredOptions(query, selectedValue = '') {
-    const q = String(query || '').trim().toLowerCase()
-    const selected = normalizeConsumerNumber(selectedValue)
-    let rows = CONSUMER_OPTIONS
-    if (q) {
-      rows = CONSUMER_OPTIONS.filter((o) => o.hay.includes(q) || o.value.includes(q))
-    }
-    // Keep current selection visible even if filter would hide it
-    if (selected && !rows.some((o) => o.value === selected)) {
-      const keep = CONSUMER_OPTIONS.find((o) => o.value === selected)
-      if (keep) rows = [keep, ...rows]
-    }
-
-    const placeholder = `<option value="" ${selected ? '' : 'selected'} disabled>Select a customer number…</option>`
-    if (rows.length === 0) {
-      return (
-        placeholder +
-        `<option value="" disabled>No matches — clear search</option>`
-      )
-    }
-    const opts = rows
-      .map((o) => {
-        const label = `${o.value} — ${o.name}`
-        const isSel = o.value === selected ? 'selected' : ''
-        return `<option value="${escapeHtml(o.value)}" ${isSel}>${escapeHtml(label)}</option>`
-      })
-      .join('')
-    return placeholder + opts
-  }
+  /** @type {AbortController | null} */
+  let renderAbort = null
 
   function renderInto(root) {
     if (!root) return
+
+    renderAbort?.abort()
+    renderAbort = new AbortController()
+    const { signal } = renderAbort
+
+    /** @type {{ value: string, name: string } | null} */
+    let selected = null
+    /** @type {string} */
+    let locationLabel = ''
 
     root.innerHTML = `
       <section class="panel chirala-form-panel" aria-labelledby="chirala-form-heading">
         <h2 id="chirala-form-heading">Chirala registration</h2>
         <p class="hint">
-          Public form (no passphrase). Pick a Customer Number from the D1 Chirala F-zone list to auto-fill Name and Sl No. Submissions append to the Google Sheet and mark that consumer Completed on
+          Public form (no passphrase). Search and pick a Customer Number — Name fills from the F-zone list. Location + date are captured here; other Sheet columns come from the selected record. Marks Completed on
           <a href="#/chirala">Chirala F-zone</a>.
         </p>
 
         <form id="chirala-reg-form" novalidate>
           <div class="form-grid">
-            <div class="full customer-picker">
-              <label>
-                Search customers
+            <div class="full customer-combobox" data-open="false">
+              <label for="customer-number">
+                Customer Number
                 <input
                   type="search"
-                  id="customer-filter"
-                  placeholder="Type number or name to filter…"
+                  name="customerNumber"
+                  id="customer-number"
+                  required
                   autocomplete="off"
+                  spellcheck="false"
+                  placeholder="Type number or name to search…"
+                  aria-autocomplete="list"
+                  aria-controls="customer-suggestions"
+                  aria-expanded="false"
                 />
               </label>
-              <label>
-                Customer Number
-                <select name="customerNumber" id="customer-number" required>
-                  ${optionHtml()}
-                </select>
-              </label>
-              <p class="customer-picker-note">${CONSUMER_OPTIONS.length} consumers in list — search to narrow, then select.</p>
+              <ul
+                class="customer-suggestions"
+                id="customer-suggestions"
+                role="listbox"
+                hidden
+              ></ul>
+              <p class="customer-picker-note">${CONSUMER_OPTIONS.length} consumers — type to search, then pick one.</p>
             </div>
-            <label>
-              Sl No
-              <input type="text" name="slNo" inputmode="numeric" autocomplete="off" placeholder="Auto from list" />
-            </label>
-            <label class="full">
-              Name
-              <input type="text" name="name" required autocomplete="name" placeholder="Auto-filled when you select a customer" />
-            </label>
-            <p class="full lookup-hint" id="chirala-lookup-hint" hidden></p>
-            <label class="full">
-              SigneeName
-              <input type="text" name="signeeName" required autocomplete="name" />
-            </label>
-            <label>
-              Aadhaar number
-              <input type="text" name="aadhaar" inputmode="numeric" required autocomplete="off" maxlength="12" />
-            </label>
-            <label>
-              Caste
-              <input type="text" name="caste" required autocomplete="off" />
-            </label>
-            <label class="full">
-              Address
-              <textarea name="address" required maxlength="800" rows="3"></textarea>
-            </label>
+
+            <div class="full selected-name" id="selected-name-block" hidden>
+              <span class="selected-name-label">Name</span>
+              <p class="selected-name-value" id="selected-name-value"></p>
+            </div>
+
             <div class="full location-block">
               <div class="location-head">
                 <span class="location-label">Current location</span>
@@ -243,15 +205,6 @@ export function createChiralaFormController(deps) {
                 </div>
               </div>
               <p class="location-note">Use GPS or type lat/lng, then Open in Maps to verify the pin in a new tab.</p>
-              <label class="location-text-label">
-                Location text <span style="font-weight:400;color:var(--ink-muted)">(optional — type if GPS denied)</span>
-                <textarea
-                  name="location"
-                  maxlength="500"
-                  rows="2"
-                  placeholder="Village / landmark, or use GPS button"
-                ></textarea>
-              </label>
               <div class="location-coords">
                 <label>
                   Lat
@@ -264,10 +217,7 @@ export function createChiralaFormController(deps) {
               </div>
               <p class="lookup-hint" id="chirala-geo-hint" hidden></p>
             </div>
-            <label>
-              Mobile Number
-              <input type="tel" name="mobile" inputmode="tel" required autocomplete="tel" />
-            </label>
+
             <label>
               Date
               <input type="date" name="date" required value="${todayISO()}" />
@@ -282,13 +232,82 @@ export function createChiralaFormController(deps) {
     `
 
     const form = root.querySelector('#chirala-reg-form')
-    const customerSelect = form.querySelector('[name="customerNumber"]')
-    const filterInput = root.querySelector('#customer-filter')
+    const customerInput = form.querySelector('#customer-number')
+    const suggestions = root.querySelector('#customer-suggestions')
+    const combo = root.querySelector('.customer-combobox')
+    const nameBlock = root.querySelector('#selected-name-block')
+    const nameValue = root.querySelector('#selected-name-value')
     const geoBtn = root.querySelector('#chirala-geo-btn')
     const mapsBtn = root.querySelector('#chirala-maps-btn')
     const geoHint = root.querySelector('#chirala-geo-hint')
     const latInput = form.querySelector('[name="lat"]')
     const lngInput = form.querySelector('[name="lng"]')
+
+    function setExpanded(open) {
+      if (!combo || !customerInput || !suggestions) return
+      combo.dataset.open = open ? 'true' : 'false'
+      customerInput.setAttribute('aria-expanded', open ? 'true' : 'false')
+      suggestions.hidden = !open
+    }
+
+    function showSelected(opt) {
+      selected = opt
+        ? { value: opt.value, name: opt.name }
+        : null
+      if (nameBlock && nameValue) {
+        if (selected) {
+          nameValue.textContent = selected.name || '—'
+          nameBlock.hidden = false
+        } else {
+          nameValue.textContent = ''
+          nameBlock.hidden = true
+        }
+      }
+    }
+
+    function pickOption(opt) {
+      if (!opt || !customerInput) return
+      customerInput.value = opt.value
+      showSelected(opt)
+      setExpanded(false)
+    }
+
+    function clearSelectionIfMismatch() {
+      const typed = normalizeConsumerNumber(customerInput?.value)
+      if (!selected) return
+      if (typed !== selected.value) {
+        showSelected(null)
+      }
+    }
+
+    function filteredRows(query) {
+      const q = String(query || '').trim().toLowerCase()
+      let rows = CONSUMER_OPTIONS
+      if (q) {
+        rows = CONSUMER_OPTIONS.filter(
+          (o) => o.hay.includes(q) || o.value.includes(q),
+        )
+      }
+      return rows.slice(0, MAX_SUGGESTIONS)
+    }
+
+    function renderSuggestions(query, { open } = { open: true }) {
+      if (!suggestions) return
+      const rows = filteredRows(query)
+      if (rows.length === 0) {
+        suggestions.innerHTML = `<li class="customer-suggestion is-empty" role="option" aria-disabled="true">No matches</li>`
+      } else {
+        suggestions.innerHTML = rows
+          .map((o) => {
+            const label = `${o.value} — ${o.name}`
+            const active =
+              selected && selected.value === o.value ? ' is-active' : ''
+            return `<li class="customer-suggestion${active}" role="option" data-value="${escapeHtml(o.value)}" tabindex="-1">${escapeHtml(label)}</li>`
+          })
+          .join('')
+      }
+      setExpanded(open)
+    }
 
     function syncMapsButton() {
       const pair = parseCoordPair(latInput?.value, lngInput?.value)
@@ -299,39 +318,112 @@ export function createChiralaFormController(deps) {
         : 'Needs valid lat and lng'
     }
 
-    function refreshSelectOptions() {
-      if (!customerSelect) return
-      const selected = customerSelect.value
-      customerSelect.innerHTML = filteredOptions(filterInput?.value || '', selected)
-      if (selected && [...customerSelect.options].some((o) => o.value === selected)) {
-        customerSelect.value = selected
+    function resetFormUi() {
+      selected = null
+      locationLabel = ''
+      form.reset()
+      form.querySelector('[name="date"]').value = todayISO()
+      showSelected(null)
+      setExpanded(false)
+      if (suggestions) suggestions.innerHTML = ''
+      syncMapsButton()
+      if (geoHint) {
+        geoHint.hidden = true
+        geoHint.textContent = ''
+        geoHint.classList.remove('is-miss')
       }
     }
 
-    filterInput?.addEventListener('input', () => {
-      refreshSelectOptions()
-    })
+    customerInput?.addEventListener(
+      'focus',
+      () => {
+        renderSuggestions(customerInput.value, { open: true })
+      },
+      { signal },
+    )
 
-    customerSelect?.addEventListener('change', () => {
-      applyLookup(form)
-    })
+    customerInput?.addEventListener(
+      'input',
+      () => {
+        clearSelectionIfMismatch()
+        const typed = normalizeConsumerNumber(customerInput.value)
+        const exact = typed
+          ? CONSUMER_OPTIONS.find((o) => o.value === typed)
+          : null
+        if (exact && customerInput.value.trim() === exact.value) {
+          showSelected(exact)
+        }
+        renderSuggestions(customerInput.value, { open: true })
+      },
+      { signal },
+    )
 
-    latInput?.addEventListener('input', syncMapsButton)
-    lngInput?.addEventListener('input', syncMapsButton)
-    latInput?.addEventListener('change', syncMapsButton)
-    lngInput?.addEventListener('change', syncMapsButton)
+    customerInput?.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key === 'Escape') {
+          setExpanded(false)
+          return
+        }
+        if (e.key === 'Enter') {
+          const first = suggestions?.querySelector(
+            '.customer-suggestion:not(.is-empty)',
+          )
+          if (first && combo?.dataset.open === 'true') {
+            e.preventDefault()
+            const value = first.getAttribute('data-value')
+            const opt = CONSUMER_OPTIONS.find((o) => o.value === value)
+            if (opt) pickOption(opt)
+          }
+        }
+      },
+      { signal },
+    )
+
+    suggestions?.addEventListener(
+      'mousedown',
+      (e) => {
+        const li = e.target.closest('.customer-suggestion[data-value]')
+        if (!li) return
+        e.preventDefault()
+        const value = li.getAttribute('data-value')
+        const opt = CONSUMER_OPTIONS.find((o) => o.value === value)
+        if (opt) pickOption(opt)
+      },
+      { signal },
+    )
+
+    document.addEventListener(
+      'click',
+      (e) => {
+        if (!combo) return
+        if (!combo.contains(e.target)) setExpanded(false)
+      },
+      { signal },
+    )
+
+    latInput?.addEventListener('input', syncMapsButton, { signal })
+    lngInput?.addEventListener('input', syncMapsButton, { signal })
+    latInput?.addEventListener('change', syncMapsButton, { signal })
+    lngInput?.addEventListener('change', syncMapsButton, { signal })
     syncMapsButton()
 
-    mapsBtn?.addEventListener('click', () => {
-      const pair = parseCoordPair(latInput?.value, lngInput?.value)
-      if (!pair) {
-        showToast('Enter lat and lng first (or use GPS).', 'error')
-        return
-      }
-      window.open(mapsUrlFor(pair.lat, pair.lng), '_blank', 'noopener,noreferrer')
-    })
+    mapsBtn?.addEventListener(
+      'click',
+      () => {
+        const pair = parseCoordPair(latInput?.value, lngInput?.value)
+        if (!pair) {
+          showToast('Enter lat and lng first (or use GPS).', 'error')
+          return
+        }
+        window.open(mapsUrlFor(pair.lat, pair.lng), '_blank', 'noopener,noreferrer')
+      },
+      { signal },
+    )
 
-    geoBtn?.addEventListener('click', async () => {
+    geoBtn?.addEventListener(
+      'click',
+      async () => {
       geoBtn.disabled = true
       if (geoHint) {
         geoHint.hidden = false
@@ -346,14 +438,11 @@ export function createChiralaFormController(deps) {
         form.querySelector('[name="lng"]').value = lng
         syncMapsButton()
 
-        const locationInput = form.querySelector('[name="location"]')
         const label = await reverseGeocodeLabel(lat, lng)
-        if (locationInput && !String(locationInput.value || '').trim()) {
-          locationInput.value = label
-        }
+        if (!locationLabel) locationLabel = label
 
         if (geoHint) {
-          geoHint.textContent = `GPS captured (${lat}, ${lng}). Open in Maps to verify the pin, or edit the text.`
+          geoHint.textContent = `GPS captured (${lat}, ${lng}). Open in Maps to verify the pin.`
           geoHint.classList.remove('is-miss')
         }
         showToast('Location filled from GPS.', 'ok')
@@ -361,12 +450,11 @@ export function createChiralaFormController(deps) {
         const code = ex && typeof ex.code === 'number' ? ex.code : null
         let message = ex.message || 'Could not get location.'
         if (code === 1) {
-          message =
-            'Location permission denied — type the location text instead.'
+          message = 'Location permission denied — enter lat/lng manually.'
         } else if (code === 2) {
-          message = 'Location unavailable — type the location text instead.'
+          message = 'Location unavailable — enter lat/lng manually.'
         } else if (code === 3) {
-          message = 'Location timed out — try again or type the location.'
+          message = 'Location timed out — try again or enter lat/lng.'
         }
         if (geoHint) {
           geoHint.textContent = message
@@ -377,47 +465,51 @@ export function createChiralaFormController(deps) {
       } finally {
         geoBtn.disabled = false
       }
-    })
+      },
+      { signal },
+    )
 
-    form.addEventListener('submit', async (e) => {
+    form.addEventListener(
+      'submit',
+      async (e) => {
       e.preventDefault()
       const err = root.querySelector('#chirala-form-error')
       const btn = root.querySelector('#chirala-submit-btn')
       const fd = new FormData(form)
 
-      applyLookup(form)
-
-      const payload = {
-        id: uuid(),
-        customerNumber: String(fd.get('customerNumber') || '').trim(),
-        slNo: String(fd.get('slNo') || '').trim(),
-        name: String(fd.get('name') || '').trim(),
-        signeeName: String(fd.get('signeeName') || '').trim(),
-        aadhaar: String(fd.get('aadhaar') || '').trim(),
-        caste: String(fd.get('caste') || '').trim(),
-        address: String(fd.get('address') || '').trim(),
-        location: String(fd.get('location') || '').trim(),
-        lat: String(fd.get('lat') || '').trim(),
-        lng: String(fd.get('lng') || '').trim(),
-        mobile: String(fd.get('mobile') || '').trim(),
-        date: String(fd.get('date') || '').trim(),
-      }
+      const typed = normalizeConsumerNumber(fd.get('customerNumber'))
+      const matchOpt =
+        (selected && selected.value === typed
+          ? CONSUMER_OPTIONS.find((o) => o.value === typed)
+          : null) || CONSUMER_OPTIONS.find((o) => o.value === typed)
 
       if (err) {
         err.hidden = true
         err.textContent = ''
       }
 
-      if (!payload.customerNumber || !lookupChiralaConsumer(payload.customerNumber)) {
+      if (!matchOpt) {
         showToast('Select a Customer Number from the list.', 'error')
+        customerInput?.focus()
+        renderSuggestions(customerInput?.value || '', { open: true })
         return
       }
-      if (!payload.name || !payload.signeeName) {
-        showToast('Name and SigneeName are required.', 'error')
+
+      pickOption(matchOpt)
+
+      const payload = payloadFromSelection(matchOpt.value, {
+        date: fd.get('date'),
+        lat: fd.get('lat'),
+        lng: fd.get('lng'),
+        location: locationLabel,
+      })
+
+      if (!payload || !payload.name) {
+        showToast('Could not load that consumer from the F-zone list.', 'error')
         return
       }
-      if (!payload.aadhaar || !payload.caste || !payload.address || !payload.mobile || !payload.date) {
-        showToast('Please fill all required fields.', 'error')
+      if (!payload.date) {
+        showToast('Date is required.', 'error')
         return
       }
 
@@ -425,21 +517,7 @@ export function createChiralaFormController(deps) {
       try {
         const result = await submitChiralaRegistration(payload)
         rememberLocalCompleted(payload.customerNumber)
-        form.reset()
-        form.querySelector('[name="date"]').value = todayISO()
-        if (filterInput) filterInput.value = ''
-        if (customerSelect) customerSelect.innerHTML = optionHtml()
-        syncMapsButton()
-        const hint = form.querySelector('#chirala-lookup-hint')
-        if (hint) {
-          hint.hidden = true
-          hint.textContent = ''
-        }
-        if (geoHint) {
-          geoHint.hidden = true
-          geoHint.textContent = ''
-          geoHint.classList.remove('is-miss')
-        }
+        resetFormUi()
         const msg = result.duplicate
           ? 'Already registered — marked Completed.'
           : 'Registration saved. Consumer marked Completed.'
@@ -454,7 +532,9 @@ export function createChiralaFormController(deps) {
       } finally {
         btn.disabled = false
       }
-    })
+      },
+      { signal },
+    )
   }
 
   return { renderInto }

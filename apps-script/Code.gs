@@ -235,6 +235,8 @@ function listChiralaCompleted_() {
  *   aadhaar, caste, address, mobile, date,
  *   location, lat, lng
  * }
+ * Required: id, customerNumber, name, date.
+ * Other consumer columns may be blank (filled from F-zone lookup when available).
  */
 function doPost(e) {
   try {
@@ -325,14 +327,11 @@ function createChiralaRegistration_(body) {
   var lat = String(body.lat || '').trim()
   var lng = String(body.lng || '').trim()
 
+  // Simplified public form: Customer Number + Name (from F-zone lookup) + Date
+  // (+ optional location). Other Sheet columns stay in the row and may be blank.
   if (!id) throw new Error('id is required.')
   if (!customerNumber) throw new Error('Customer Number is required.')
   if (!name) throw new Error('Name is required.')
-  if (!signeeName) throw new Error('SigneeName is required.')
-  if (!aadhaar) throw new Error('Aadhaar number is required.')
-  if (!caste) throw new Error('Caste is required.')
-  if (!address) throw new Error('Address is required.')
-  if (!mobile) throw new Error('Mobile Number is required.')
   if (!date) throw new Error('Date is required.')
 
   var sheet = getChiralaSheet_()
