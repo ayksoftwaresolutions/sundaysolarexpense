@@ -670,6 +670,26 @@ a.receipt-link {
   margin-top: 0;
 }
 
+.chirala-completed-panel .col-location {
+  white-space: nowrap;
+}
+
+.chirala-completed-panel .location-link {
+  color: var(--green-deep, #1f5c34);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.chirala-completed-panel .location-link:hover {
+  color: var(--green, #2e6e3e);
+}
+
+.chirala-completed-panel .muted {
+  color: var(--ink-muted);
+}
+
+
 .customer-combobox,
 .customer-picker {
   display: grid;

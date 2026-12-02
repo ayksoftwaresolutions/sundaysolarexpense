@@ -129,7 +129,7 @@ function normalizeCustomerNumber_(v) {
 /**
  * GET:
  *   ?action=list&pass=...                 — expenses (passphrase)
- *   ?action=chiralaCompleted              — public completed Chirala consumer numbers
+ *   ?action=chiralaCompleted              — public completed Chirala consumers (+ lat/lng)
  * Returns { ok: true, ... }
  */
 function doGet(e) {
@@ -193,30 +193,39 @@ function listChiralaCompleted_() {
   var sheet = getChiralaSheet_()
   var values = sheet.getDataRange().getValues()
   var consumerNumbers = []
+  var registrations = []
   var seen = {}
 
   if (values.length <= 1) {
-    return { ok: true, consumerNumbers: [] }
+    return { ok: true, consumerNumbers: [], registrations: [] }
   }
 
   var headers = values[0]
-  var customerIdx = -1
+  var idx = {}
   for (var h = 0; h < headers.length; h++) {
-    if (String(headers[h]) === 'customerNumber') {
-      customerIdx = h
-      break
-    }
+    idx[String(headers[h])] = h
   }
-  if (customerIdx < 0) customerIdx = 5
+  var customerIdx = idx.customerNumber
+  if (customerIdx == null) customerIdx = 5
+  var latIdx = idx.lat
+  var lngIdx = idx.lng
+  var locationIdx = idx.location
 
   for (var r = 1; r < values.length; r++) {
-    var num = normalizeCustomerNumber_(values[r][customerIdx])
+    var row = values[r]
+    var num = normalizeCustomerNumber_(row[customerIdx])
     if (!num || seen[num]) continue
     seen[num] = true
     consumerNumbers.push(num)
+    registrations.push({
+      customerNumber: num,
+      lat: latIdx == null ? '' : String(row[latIdx] || '').trim(),
+      lng: lngIdx == null ? '' : String(row[lngIdx] || '').trim(),
+      location: locationIdx == null ? '' : String(row[locationIdx] || '').trim(),
+    })
   }
 
-  return { ok: true, consumerNumbers: consumerNumbers }
+  return { ok: true, consumerNumbers: consumerNumbers, registrations: registrations }
 }
 
 /**
