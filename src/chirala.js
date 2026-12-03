@@ -1,4 +1,5 @@
 import chiralaData from './data/chirala-f-zone.json'
+import approvedData from './data/chirala-approved-consumer-numbers.json'
 import { normalizeConsumerNumber } from './chirala-lookup.js'
 import { loadCompletedConsumerNumbers } from './chirala-completed.js'
 
@@ -9,13 +10,28 @@ const COLUMNS = [
   { key: 'consumerNumber', label: 'Consumer Number', numeric: false },
   { key: 'consumerName', label: 'Consumer Name', numeric: false },
   { key: 'status', label: 'Status', numeric: false },
+  { key: 'approved', label: 'Approved', numeric: false },
 ]
 
 const PAGE_SIZES = [25, 50]
 
+/** @typedef {'all' | 'completed' | 'approved' | 'pending'} StatusFilter */
+
 const ALL_ROWS = Array.isArray(chiralaData.rows) ? chiralaData.rows : []
 
+const APPROVED_SET = new Set(
+  (Array.isArray(approvedData?.consumerNumbers)
+    ? approvedData.consumerNumbers
+    : []
+  )
+    .map(normalizeConsumerNumber)
+    .filter(Boolean),
+)
+
 export const CHIRALA_ROW_COUNT = ALL_ROWS.length
+export const CHIRALA_APPROVED_MATCHED = ALL_ROWS.filter((r) =>
+  APPROVED_SET.has(normalizeConsumerNumber(r.consumerNumber)),
+).length
 
 /**
  * @param {{ escapeHtml: (s: string) => string }} deps
@@ -24,6 +40,8 @@ export function createChiralaController(deps) {
   const { escapeHtml } = deps
 
   let search = ''
+  /** @type {StatusFilter} */
+  let statusFilter = 'all'
   let sortKey = 'sno'
   let sortDir = 'asc'
   let page = 1
@@ -37,15 +55,32 @@ export function createChiralaController(deps) {
     return completed.has(normalizeConsumerNumber(row.consumerNumber))
   }
 
+  function isApproved(row) {
+    return APPROVED_SET.has(normalizeConsumerNumber(row.consumerNumber))
+  }
+
   function statusLabel(row) {
     return isCompleted(row) ? 'Completed' : 'Pending'
   }
 
+  function approvedLabel(row) {
+    return isApproved(row) ? 'Yes' : ''
+  }
+
   function filteredRows() {
-    const q = search.trim().toLowerCase()
     let rows = ALL_ROWS
+
+    if (statusFilter === 'completed') {
+      rows = rows.filter((r) => isCompleted(r))
+    } else if (statusFilter === 'approved') {
+      rows = rows.filter((r) => isApproved(r))
+    } else if (statusFilter === 'pending') {
+      rows = rows.filter((r) => !isCompleted(r))
+    }
+
+    const q = search.trim().toLowerCase()
     if (q) {
-      rows = ALL_ROWS.filter((r) => {
+      rows = rows.filter((r) => {
         const hay = [
           r.sno,
           r.section,
@@ -53,6 +88,7 @@ export function createChiralaController(deps) {
           r.consumerNumber,
           r.consumerName,
           statusLabel(r),
+          isApproved(r) ? 'approved yes' : 'not approved',
         ]
           .map((v) => String(v ?? '').toLowerCase())
           .join(' ')
@@ -66,6 +102,11 @@ export function createChiralaController(deps) {
       if (col.key === 'status') {
         const av = isCompleted(a) ? 1 : 0
         const bv = isCompleted(b) ? 1 : 0
+        return (av - bv) * dir
+      }
+      if (col.key === 'approved') {
+        const av = isApproved(a) ? 1 : 0
+        const bv = isApproved(b) ? 1 : 0
         return (av - bv) * dir
       }
       const av = a[col.key]
@@ -113,7 +154,12 @@ export function createChiralaController(deps) {
       return `<p class="chirala-status-hint is-warn">Sheet unreachable — merged cached Sheet IDs with local submissions.</p>`
     }
     const n = completed.size
-    return `<p class="chirala-status-hint">${n} completed (Sheet + seeded list)${n ? '' : ' (none yet)'}. <a href="#/chirala-form">Open registration form</a></p>`
+    return `<p class="chirala-status-hint">${n} completed from Sheet${n ? '' : ' (none yet)'}; ${CHIRALA_APPROVED_MATCHED} approved on F-zone. <a href="#/chirala-form">Open registration form</a></p>`
+  }
+
+  function filterBtn(id, label, count) {
+    const active = statusFilter === id ? 'is-active' : ''
+    return `<button type="button" class="filter-chip ${active}" data-status-filter="${id}">${escapeHtml(label)} <span class="filter-chip-count">${count}</span></button>`
   }
 
   function renderInto(root) {
@@ -125,6 +171,7 @@ export function createChiralaController(deps) {
       (acc, r) => acc + (isCompleted(r) ? 1 : 0),
       0,
     )
+    const pendingCount = CHIRALA_ROW_COUNT - completedCount
 
     const head = COLUMNS.map((col) => {
       const active = col.key === sortKey ? 'is-sorted' : ''
@@ -143,21 +190,26 @@ export function createChiralaController(deps) {
 
     const body =
       slice.rows.length === 0
-        ? `<tr><td colspan="${COLUMNS.length}" class="empty-state">No consumers match your search.</td></tr>`
+        ? `<tr><td colspan="${COLUMNS.length}" class="empty-state">No consumers match your filters.</td></tr>`
         : slice.rows
             .map((r) => {
               const done = isCompleted(r)
+              const approved = isApproved(r)
               const badge = done
                 ? `<span class="status-badge is-done">Completed</span>`
                 : `<span class="status-badge is-pending">Pending</span>`
+              const approvedCell = approved
+                ? `<span class="status-badge is-approved">Yes</span>`
+                : `<span class="muted">—</span>`
               return `
-      <tr class="${done ? 'is-completed-row' : ''}">
+      <tr class="${done ? 'is-completed-row' : ''}${approved ? ' is-approved-row' : ''}">
         <td class="num">${escapeHtml(String(r.sno ?? ''))}</td>
         <td>${escapeHtml(String(r.section ?? ''))}</td>
         <td>${escapeHtml(String(r.village ?? ''))}</td>
         <td class="mono">${escapeHtml(String(r.consumerNumber ?? ''))}</td>
         <td>${escapeHtml(String(r.consumerName ?? ''))}</td>
         <td>${badge}</td>
+        <td>${approvedCell}</td>
       </tr>`
             })
             .join('')
@@ -170,7 +222,7 @@ export function createChiralaController(deps) {
     root.innerHTML = `
       <section class="panel chirala-panel" aria-labelledby="chirala-heading">
         <h2 id="chirala-heading">Chirala F-zone consumers</h2>
-        <p class="hint">D1 section list (${CHIRALA_ROW_COUNT} consumers). Search any column, sort by header, paginate results. Status comes from ChiralaRegistrations in the Google Sheet.</p>
+        <p class="hint">D1 section list (${CHIRALA_ROW_COUNT} consumers). <strong>Status</strong> syncs from ChiralaRegistrations (Sheet). <strong>Approved</strong> is the manual approved list. Filter Completed and Approved separately.</p>
         ${statusHintHtml()}
 
         <div class="list-toolbar chirala-toolbar">
@@ -179,15 +231,22 @@ export function createChiralaController(deps) {
             <input
               type="search"
               id="chirala-search"
-              placeholder="Name, consumer no., Completed…"
+              placeholder="Name, consumer no., Completed, Approved…"
               value="${escapeHtml(search)}"
               autocomplete="off"
             />
           </label>
           <div class="totals">
             <div>Showing <strong>${slice.start || 0}–${slice.end}</strong> of <strong>${slice.total}</strong></div>
-            <div class="totals-overall">Completed <strong>${completedCount}</strong> / ${CHIRALA_ROW_COUNT}</div>
+            <div class="totals-overall">Completed <strong>${completedCount}</strong> · Approved <strong>${CHIRALA_APPROVED_MATCHED}</strong> / ${CHIRALA_ROW_COUNT}</div>
           </div>
+        </div>
+
+        <div class="filter-chips" role="group" aria-label="Status filters">
+          ${filterBtn('all', 'All', CHIRALA_ROW_COUNT)}
+          ${filterBtn('completed', 'Completed', completedCount)}
+          ${filterBtn('approved', 'Approved', CHIRALA_APPROVED_MATCHED)}
+          ${filterBtn('pending', 'Pending', pendingCount)}
         </div>
 
         <div class="table-wrap">
@@ -222,6 +281,16 @@ export function createChiralaController(deps) {
         const len = again.value.length
         again.setSelectionRange(len, len)
       }
+    })
+
+    root.querySelectorAll('[data-status-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = btn.getAttribute('data-status-filter')
+        if (!next || next === statusFilter) return
+        statusFilter = /** @type {StatusFilter} */ (next)
+        page = 1
+        renderInto(root)
+      })
     })
 
     root.querySelectorAll('[data-sort]').forEach((btn) => {

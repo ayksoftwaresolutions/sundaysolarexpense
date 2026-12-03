@@ -1,16 +1,5 @@
 import { listChiralaCompleted } from './api.js'
 import { normalizeConsumerNumber } from './chirala-lookup.js'
-import seededCompleted from './data/chirala-seeded-completed.json'
-
-/** Manually seeded Completed consumer numbers (merged with Sheet + local). */
-const SEEDED_COMPLETED = new Set(
-  (Array.isArray(seededCompleted?.consumerNumbers)
-    ? seededCompleted.consumerNumbers
-    : []
-  )
-    .map(normalizeConsumerNumber)
-    .filter(Boolean),
-)
 
 const LOCAL_KEY = 'ss_chirala_completed_local'
 const CACHE_KEY = 'ss_chirala_completed_sheet'
@@ -138,7 +127,7 @@ export async function loadCompletedConsumerNumbers() {
     sheetLoc = readLocMap(CACHE_LOC_KEY)
   }
 
-  const merged = new Set([...fromSheet, ...local, ...SEEDED_COMPLETED])
+  const merged = new Set([...fromSheet, ...local])
   /** @type {Record<string, { lat: string, lng: string, location: string }>} */
   const locations = { ...sheetLoc }
   for (const [key, coords] of Object.entries(localLoc)) {
@@ -148,5 +137,5 @@ export async function loadCompletedConsumerNumbers() {
     }
   }
 
-  return { completed: merged, locations, sheetOk, fromSheet, seeded: SEEDED_COMPLETED }
+  return { completed: merged, locations, sheetOk, fromSheet }
 }
