@@ -1,5 +1,5 @@
 {
-  "source": "D1 chirala F zone.pdf",
+  "source": "D1 chirala F zone.pdf + manual add 2026-12-03 approved missing",
   "columns": [
     "sno",
     "section",
@@ -8148,6 +8148,62 @@
       "village": "Chirala F-Zone",
       "consumerNumber": "3411146036242",
       "consumerName": "GUNDALA KANTHAMMA"
+    },
+    {
+      "sno": 1164,
+      "section": "D1",
+      "village": "Chirala F-Zone",
+      "consumerNumber": "3411146034237",
+      "consumerName": "T Malleswari"
+    },
+    {
+      "sno": 1165,
+      "section": "D1",
+      "village": "Chirala F-Zone",
+      "consumerNumber": "3411146031843",
+      "consumerName": "Goli Agarteen"
+    },
+    {
+      "sno": 1166,
+      "section": "D1",
+      "village": "Chirala F-Zone",
+      "consumerNumber": "3411146017206",
+      "consumerName": "M. Leelarani"
+    },
+    {
+      "sno": 1167,
+      "section": "D1",
+      "village": "Chirala F-Zone",
+      "consumerNumber": "3411146031214",
+      "consumerName": "Nuthalapati balasowri"
+    },
+    {
+      "sno": 1168,
+      "section": "D1",
+      "village": "Chirala F-Zone",
+      "consumerNumber": "3411146034669",
+      "consumerName": "Kakumanu Jhansi rani"
+    },
+    {
+      "sno": 1169,
+      "section": "D1",
+      "village": "Chirala F-Zone",
+      "consumerNumber": "3411146015370",
+      "consumerName": "Billa Yesu dasu"
+    },
+    {
+      "sno": 1170,
+      "section": "D1",
+      "village": "Chirala F-Zone",
+      "consumerNumber": "3411146027076",
+      "consumerName": "P. Srinu"
+    },
+    {
+      "sno": 1171,
+      "section": "D1",
+      "village": "Chirala F-Zone",
+      "consumerNumber": "3411146017533",
+      "consumerName": "T. Bhaskara rao"
     }
   ]
 }
