@@ -156,6 +156,7 @@ Add `noindex` is already in `index.html`.
    - **Chirala F-zone** (`#/chirala` or `#/consumers`) — searchable / sortable / paginated D1 consumer roster (static JSON; **no passphrase**). **Status** column shows **Completed** when that consumer number exists in **ChiralaRegistrations** (loaded via Apps Script `chiralaCompleted`).
    - **Chirala form** (`#/chirala-form`) — public registration form. Customer Number is a **searchable dropdown** from the F-zone JSON (select fills Name); **Use current location** fills lat/lng; **Open in Maps** verifies the pin; submit appends to **ChiralaRegistrations**. Below the form, a searchable **Completed registrations** table lists Sheet-synced completed consumers (Approved column from `src/data/chirala-approved-consumer-numbers.json` with All/Completed/Approved/Pending filters) (same `chiralaCompleted` API as `#/chirala`), with **View location** when lat/lng were saved.
    - **Installation List Chirala** (`#/ramesh`, `#/registered`, or `#/installation`) — D1 Chirala installation / registered list (static JSON; **no passphrase**)
+   - **Vetapalem Rural** (`#/vetapalem`, `#/vetapalem-rural`, or `#/vetapalam`) — Vetapalem Rural Sunday Power projects roster (static JSON; **no passphrase**). Village filter options strip numbers/symbols (letters + spaces only). Search matches consumer name + consumer number. Pagination includes page size, Previous/Next, and jump-to-page.
 
    Expenses still require unlock.
 
@@ -176,6 +177,7 @@ While signed into the owner account’s Sheet/Drive:
 - [ ] Tap **Use current location** → lat/lng fill (and location text if empty); or type location when GPS denied.
 - [ ] Submit registration → new row on **ChiralaRegistrations** including `location` / `lat` / `lng`; `#/chirala` shows **Completed** for that consumer (hard-refresh if needed).
 - [ ] After updating `Code.gs`, deploy **New version** on the same web app URL (required for location columns and Chirala endpoints).
+- [ ] Open `#/vetapalem` without passphrase; village filter shows letter-only names; search by name/number; jump-to-page works.
 
 ---
 

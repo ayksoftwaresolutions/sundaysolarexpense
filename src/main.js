@@ -10,6 +10,7 @@ import { listExpenses, createExpense } from './api.js'
 import { createChiralaController } from './chirala.js'
 import { createChiralaFormController } from './chirala-form.js'
 import { createRameshController } from './ramesh.js'
+import { createVetapalemController } from './vetapalem.js'
 
 const app = document.querySelector('#app')
 let expenses = []
@@ -27,6 +28,7 @@ function escapeHtmlInline(s) {
 
 const chirala = createChiralaController({ escapeHtml: escapeHtmlInline })
 const ramesh = createRameshController({ escapeHtml: escapeHtmlInline })
+const vetapalem = createVetapalemController({ escapeHtml: escapeHtmlInline })
 let chiralaForm = null
 
 function getChiralaForm() {
@@ -43,6 +45,7 @@ function isPublicListView(view = currentView) {
   return (
     view.type === 'chirala' ||
     view.type === 'ramesh' ||
+    view.type === 'vetapalem' ||
     view.type === 'chiralaForm'
   )
 }
@@ -130,7 +133,7 @@ function personHash(name) {
   return `#/person/${encodeURIComponent(name)}`
 }
 
-/** Parse location.hash → { type: 'all' } | { type: 'person', person } | { type: 'chirala' } | { type: 'chiralaForm' } | { type: 'ramesh' } */
+/** Parse location.hash → { type: 'all' } | { type: 'person', person } | { type: 'chirala' } | { type: 'chiralaForm' } | { type: 'ramesh' } | { type: 'vetapalem' } */
 function parseHash() {
   const raw = (location.hash || '#/all').replace(/^#/, '')
   const parts = raw.split('/').filter(Boolean)
@@ -151,6 +154,13 @@ function parseHash() {
   ) {
     return { type: 'ramesh' }
   }
+  if (
+    parts[0] === 'vetapalem' ||
+    parts[0] === 'vetapalem-rural' ||
+    parts[0] === 'vetapalam'
+  ) {
+    return { type: 'vetapalem' }
+  }
   if (parts[0] === 'person' && parts[1]) {
     const person = decodeURIComponent(parts.slice(1).join('/'))
     if (TEAM_NAMES.includes(person)) {
@@ -168,9 +178,11 @@ function setHash(view) {
         ? '#/chirala'
         : view.type === 'ramesh'
           ? '#/ramesh'
-          : view.type === 'person' && view.person
-            ? personHash(view.person)
-            : '#/all'
+          : view.type === 'vetapalem'
+            ? '#/vetapalem'
+            : view.type === 'person' && view.person
+              ? personHash(view.person)
+              : '#/all'
   if (location.hash !== next) {
     location.hash = next
   } else {
@@ -225,6 +237,8 @@ function renderUnlock() {
           <a href="#/chirala-form">Chirala form</a>
           ·
           <a href="#/ramesh">Installation List Chirala</a>
+          ·
+          <a href="#/vetapalem">Vetapalem Rural</a>
         </p>
       </div>
     </section>
@@ -262,12 +276,14 @@ function appSectionNavHtml(view) {
   const chiralaActive = view.type === 'chirala' ? 'is-active' : ''
   const chiralaFormActive = view.type === 'chiralaForm' ? 'is-active' : ''
   const rameshActive = view.type === 'ramesh' ? 'is-active' : ''
+  const vetapalemActive = view.type === 'vetapalem' ? 'is-active' : ''
   return `
     <nav class="app-section-nav" aria-label="App sections">
       <a class="nav-tab ${expensesActive}" href="#/all">Expenses</a>
       <a class="nav-tab ${chiralaActive}" href="#/chirala">Chirala F-zone</a>
       <a class="nav-tab ${chiralaFormActive}" href="#/chirala-form">Chirala form</a>
       <a class="nav-tab ${rameshActive}" href="#/ramesh">Installation List Chirala</a>
+      <a class="nav-tab ${vetapalemActive}" href="#/vetapalem">Vetapalem Rural</a>
     </nav>
   `
 }
@@ -522,22 +538,29 @@ function renderPublicListApp(view = currentView) {
     : ''
 
   const isRamesh = view.type === 'ramesh'
+  const isVetapalem = view.type === 'vetapalem'
   const isForm = view.type === 'chiralaForm'
   const title = isForm
     ? 'Chirala registration'
     : isRamesh
       ? 'Installation List Chirala'
-      : 'Chirala F-zone'
+      : isVetapalem
+        ? 'Vetapalem Rural'
+        : 'Chirala F-zone'
   const tagline = isForm
     ? 'Register a Chirala F-zone consumer. Submissions go to the Google Sheet and mark the row Completed.'
     : isRamesh
       ? 'D1 Chirala installation / registered consumer list. Search, sort, and page through the roster.'
-      : 'Consumer list for D1 Chirala F-zone. Search, sort, and page through the full roster. Completed status syncs from the Sheet.'
+      : isVetapalem
+        ? 'Vetapalem Rural Sunday Power projects list. Filter by village, search by name or consumer number, and page through the roster.'
+        : 'Consumer list for D1 Chirala F-zone. Search, sort, and page through the full roster. Completed status syncs from the Sheet.'
   const rootId = isForm
     ? 'chirala-form-root'
     : isRamesh
       ? 'ramesh-root'
-      : 'chirala-root'
+      : isVetapalem
+        ? 'vetapalem-root'
+        : 'chirala-root'
   const shellClass = 'app-shell app-shell-wide'
 
   app.innerHTML = `
@@ -565,6 +588,8 @@ function renderPublicListApp(view = currentView) {
     getChiralaForm().renderInto(document.querySelector('#chirala-form-root'))
   } else if (isRamesh) {
     ramesh.renderInto(document.querySelector('#ramesh-root'))
+  } else if (isVetapalem) {
+    vetapalem.renderInto(document.querySelector('#vetapalem-root'))
   } else {
     chirala.renderInto(document.querySelector('#chirala-root'))
   }
